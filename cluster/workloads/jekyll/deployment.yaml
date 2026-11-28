@@ -21,7 +21,7 @@ spec:
         app: jekyll-website
     spec:
       containers:
-      - image: flakeman2/jekyll:sha-5396fad
+      - image: flakeman2/jekyll:sha-d9160a5
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
