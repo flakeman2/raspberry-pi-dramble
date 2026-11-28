@@ -65,8 +65,10 @@ Its source lives in `services/blog-cms-api/`; CI publishes
 - `GET/POST /post/api/drafts` — create and update `_drafts/<slug>.md` on a
   `cms/<slug>` branch in Ephesus.
 - `POST /post/api/preview` — render the Markdown/front matter for the preview
-  page. Phase 1 uses server-side Markdown rendering with GFM settings chosen
-  to match Kramdown; Phase 2 can add a Jekyll-built preview URL.
+  page. Incomplete front matter is returned as warnings so authors can preview
+  work in progress; save, submit and publish still validate. Phase 1 uses
+  server-side Markdown rendering with GFM settings chosen to match Kramdown;
+  Phase 2 can add a Jekyll-built preview URL.
 - `POST /post/api/submit` — open the PR from `cms/<slug>` to Ephesus `master`,
   labelled `cms/guest` or `cms/admin`.
 - `GET /post/api/review` — admin-only list of open `cms/*` PRs.
