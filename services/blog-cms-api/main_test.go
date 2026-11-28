@@ -234,6 +234,38 @@ func TestLoginMeAndCSRF(t *testing.T) {
 	}
 }
 
+func TestPreviewToleratesIncompleteFrontMatter(t *testing.T) {
+	s := testServer(t)
+	login := doRequest(t, s, http.MethodPost, "/post/api/login",
+		`{"role":"admin","password":"admin-password","website":""}`, nil, "")
+	if login.Code != http.StatusOK {
+		t.Fatalf("login status %d: %s", login.Code, login.Body.String())
+	}
+	var loginResult struct {
+		CSRF string `json:"csrf"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &loginResult); err != nil {
+		t.Fatal(err)
+	}
+	cookie := login.Result().Cookies()[0]
+
+	incomplete := strings.Replace(validPost, `title: "A test post"`, `title: ""`, 1)
+	body, err := json.Marshal(map[string]string{"content": incomplete})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := doRequest(t, s, http.MethodPost, "/post/api/preview", string(body), cookie, loginResult.CSRF)
+	if preview.Code != http.StatusOK {
+		t.Fatalf("preview status %d: %s", preview.Code, preview.Body.String())
+	}
+	if !strings.Contains(preview.Body.String(), `"warnings"`) || !strings.Contains(preview.Body.String(), "title is required") {
+		t.Fatalf("preview did not report the validation warning: %s", preview.Body.String())
+	}
+	if !strings.Contains(preview.Body.String(), "Cluster") {
+		t.Fatalf("preview did not render the body: %s", preview.Body.String())
+	}
+}
+
 func TestAppJWTSigning(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

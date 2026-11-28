@@ -14,7 +14,7 @@ is no database and no GitHub token is ever sent to the browser.
 | `GET` | `/post/api/me` | any | Return current role |
 | `GET` | `/post/api/drafts` | any | List open draft PRs visible to the role |
 | `POST` | `/post/api/drafts` | any | Save `_drafts/<slug>.md` on `cms/<slug>` |
-| `POST` | `/post/api/preview` | any | Validate front matter and render Markdown preview |
+| `POST` | `/post/api/preview` | any | Render Markdown preview; return front-matter warnings instead of rejecting |
 | `POST` | `/post/api/submit` | any | Open the post PR; guest PRs wait for approval |
 | `GET` | `/post/api/review` | admin | List guest and admin post PRs |
 | `POST` | `/post/api/approve` | admin | Merge a guest post PR |

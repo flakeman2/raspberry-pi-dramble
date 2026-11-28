@@ -65,16 +65,18 @@ func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Preview is intentionally permissive: authors need to see incomplete work.
+	// Validation still gates save/submit/publish; here it only produces warnings.
+	var warnings string
 	if err := doc.validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		warnings = err.Error()
 	}
 	html, err := doc.render()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not render preview")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	response := map[string]any{
 		"title":        doc.Title,
 		"permalink":    doc.Permalink,
 		"slug":         doc.slug(),
@@ -82,7 +84,11 @@ func (s *server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		"ai_models":    doc.AIModels,
 		"verification": doc.Verification,
 		"html":         html,
-	})
+	}
+	if warnings != "" {
+		response["warnings"] = warnings
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *server) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
