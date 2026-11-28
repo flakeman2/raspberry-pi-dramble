@@ -196,8 +196,8 @@ func (d *postDocument) validate() error {
 	if len(d.Tags) == 0 {
 		problems = append(problems, "at least one tag is required")
 	}
-	if d.Verification != verificationLine {
-		problems = append(problems, "verification text does not match the required publishing statement")
+	if strings.TrimSpace(d.Verification) == "" {
+		problems = append(problems, "verification statement is required")
 	}
 
 	// AI disclosure is optional, but a post that lists models must credit every

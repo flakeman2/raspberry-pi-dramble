@@ -198,7 +198,7 @@ func (s *server) ensurePR(ctx context.Context, req draftRequest, role string) (*
 		return &pr, doc, nil
 	}
 
-	body := fmt.Sprintf("Submitted from the blog post editor by the **%s** role.\n\n- Branch: `%s`\n- Permalink: `%s`\n\nVerification: %s", role, branch, doc.Permalink, verificationLine)
+	body := fmt.Sprintf("Submitted from the blog post editor by the **%s** role.\n\n- Branch: `%s`\n- Permalink: `%s`\n\nVerification: %s", role, branch, doc.Permalink, doc.Verification)
 	pr, err := s.gh.createPR(ctx, s.gh.writer, s.cfg.EphesusOwner, s.cfg.EphesusRepo, branch, "master", doc.Title, body)
 	if err != nil {
 		return nil, nil, err
