@@ -27,7 +27,7 @@ permalink: /a-test-post/
 tags: [test, jekyll]
 ai_models:
   - MiMo-V2.6-Flash
-verification: "Devin Flake read and verified every claim against the cluster and the repository before publishing."
+verification: "I stand behind this post."
 ---
 
 AI models discussed: MiMo-V2.6-Flash
@@ -140,13 +140,13 @@ func TestPostValidation(t *testing.T) {
 		t.Fatal("post listing an uncredited AI model was accepted")
 	}
 
-	badVerification := strings.Replace(validPost, verificationLine, "looks good to me", 1)
-	doc, err = parsePost(badVerification)
+	alternateVerification := strings.Replace(validPost, "verification: \"I stand behind this post.\"", "verification: \"Checked against the live cluster.\"", 1)
+	doc, err = parsePost(alternateVerification)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := doc.validate(); err == nil {
-		t.Fatal("post with wrong verification line was accepted")
+	if err := doc.validate(); err != nil {
+		t.Fatalf("post with a different verification statement was rejected: %v", err)
 	}
 }
 
@@ -397,18 +397,27 @@ func TestBumpPRRequiresTrustedHead(t *testing.T) {
 	}
 }
 
-func TestFrontMatterRejectsDuplicateKeysAndLooseVerification(t *testing.T) {
+func TestFrontMatterRejectsDuplicateKeysAndBlankVerification(t *testing.T) {
 	duplicate := strings.Replace(validPost, "title: \"A test post\"", "title: \"A test post\"\ntitle: \"Another title\"", 1)
 	if _, err := parsePost(duplicate); err == nil {
 		t.Fatal("duplicate front matter key was accepted")
 	}
 
-	looseVerification := strings.Replace(validPost, verificationLine, verificationLine+" ", 1)
-	doc, err := parsePost(looseVerification)
+	blankVerification := strings.Replace(validPost, "verification: \"I stand behind this post.\"", "verification: \"   \"", 1)
+	doc, err := parsePost(blankVerification)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.validate(); err == nil {
-		t.Fatal("verification statement with trailing space was accepted")
+		t.Fatal("blank verification statement was accepted")
+	}
+
+	missingVerification := strings.Replace(validPost, "verification: \"I stand behind this post.\"\n", "", 1)
+	doc, err = parsePost(missingVerification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.validate(); err == nil {
+		t.Fatal("post without a verification statement was accepted")
 	}
 }

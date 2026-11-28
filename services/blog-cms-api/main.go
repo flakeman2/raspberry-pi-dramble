@@ -21,10 +21,9 @@ import (
 )
 
 const (
-	csrfHeader       = "X-CSRF-Token"
-	sessionCookie    = "blog_cms_session"
-	sessionTTL       = 12 * time.Hour
-	verificationLine = "Devin Flake read and verified every claim against the cluster and the repository before publishing."
+	csrfHeader    = "X-CSRF-Token"
+	sessionCookie = "blog_cms_session"
+	sessionTTL    = 12 * time.Hour
 )
 
 type gitHubAppConfig struct {

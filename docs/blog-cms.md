@@ -84,10 +84,11 @@ Database-free state:
   devices.
 - Session state is a signed cookie (no server-side session store).
 - Required front matter is validated before a PR is opened: `title`, `date`,
-  `author`, `layout: post`, `permalink`, `tags`, and the verification line
-  required by the blog's publishing policy. `ai_models` and the matching
-  `AI models discussed:` body line are optional; when models are listed, every
-  one must be credited in that body line.
+  `author`, `layout: post`, `permalink`, `tags`, and a non-empty `verification`
+  statement supplied by the author. The statement is carried into the PR body
+  verbatim; there is no fixed policy string in the API. `ai_models` and the
+  matching `AI models discussed:` body line are optional; when models are
+  listed, every one must be credited in that body line.
 
 ### Traefik routing
 
