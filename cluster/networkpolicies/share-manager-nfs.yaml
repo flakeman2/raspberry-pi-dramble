@@ -1,0 +1,39 @@
+# Allow NFS (2049) to Longhorn share-manager pods.
+#
+# This closes a real gap in allow-approved-ingress-longhorn-system. That policy
+# admits same-namespace pods, the five node LAN IPs, traefik and monitoring —
+# but an RWX mount does not source from any of those:
+#
+#   * Longhorn's nsmounter performs the mount inside the *host* network
+#     namespace, so the client address is the node's flannel.1 address
+#     (10.42.<node>.0), not its LAN IP;
+#   * consumers such as mysite-nginx/curl from wherever they are scheduled,
+#     i.e. an arbitrary pod IP in 10.42.0.0/16.
+#
+# Before this policy, an RWX client only worked while its NFS session predated
+# the namespace-wide policy. Any reschedule (or a share-manager move during a
+# node drain) opened a fresh connection, which was reset, leaving the pod in
+# ContainerCreating and the site at 503.
+#
+# NetworkPolicy rules are additive, so this grants only TCP/2049 on the
+# share-manager pods without widening the namespace-wide policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-share-manager-nfs
+  namespace: longhorn-system
+spec:
+  podSelector:
+    matchLabels:
+      longhorn.io/component: share-manager
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.42.0.0/16 # pod CIDR; also every node's flannel.1 address
+        - ipBlock:
+            cidr: 192.168.0.0/24 # node LAN IPs, for completeness
+      ports:
+        - protocol: TCP
+          port: 2049

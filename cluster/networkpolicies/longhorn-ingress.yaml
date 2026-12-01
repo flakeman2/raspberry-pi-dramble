@@ -13,20 +13,22 @@
 #
 # Allowed sources:
 #   * all pods in longhorn-system — Longhorn components talk to each other;
-#   * the five node IPs — kubelet liveness/CSI calls, iSCSI (3260), NFS mounts
-#     to share-manager (2049), and public traffic SNAT'd by Traefik because its
-#     LoadBalancer uses externalTrafficPolicy: Cluster;
+#   * the five node IPs — kubelet liveness/CSI calls, iSCSI (3260), and public
+#     traffic SNAT'd by Traefik because its LoadBalancer uses
+#     externalTrafficPolicy: Cluster;
 #   * the traefik namespace — Traefik proxies to the longhorn-frontend Service;
 #   * the monitoring namespace — Prometheus scrapes Longhorn metrics.
 #
 # Egress stays unrestricted here, as in the other first-party policies:
 # Longhorn must reach the API server, kubelet and the nodes.
 #
-# Future caveat: host-to-remote-pod-IP traffic that bypasses a ClusterIP would
-# source from that node's flannel.1 address (10.42.<node>.0), not its LAN IP.
-# No such flow exists today — NFS and webhooks go to ClusterIPs (source = node
-# LAN IP), and iSCSI/probes are node-local — but add those addresses here if a
-# workload ever starts connecting directly to a Longhorn pod IP on another node.
+# Share-manager NFS is the exception, and it is NOT covered above: Longhorn's
+# nsmounter mounts RWX shares inside the host network namespace, so the client
+# sources from the node's flannel.1 address (10.42.<node>.0), not its LAN IP.
+# Cross-namespace consumers (mysite-nginx, curl) connect from their pod IPs.
+# share-manager-nfs.yaml adds TCP/2049 for share-manager pods from
+# 10.42.0.0/16; keep it in place or RWX mounts fail whenever a client is
+# rescheduled or the share-manager moves.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
