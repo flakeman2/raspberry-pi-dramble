@@ -66,6 +66,10 @@ pull requests are no longer opened against it. See
 > [docs/gitops.md](docs/gitops.md) and
 > [docs/action-items.md](docs/action-items.md).
 
+> **Maintenance:** the one-node-at-a-time OS patch procedure — gates, drains,
+> reboot checks, and the Longhorn/NFS traps — is
+> [docs/rolling-os-upgrade.md](docs/rolling-os-upgrade.md).
+
 ## The full story
 
 For a single end-to-end narrative of the rebuild — the reasons for retiring the
@@ -93,7 +97,8 @@ cluster/                     Manifests for everything the cluster runs
   secrets/                   Secret requirements + example manifests (no values)
 scripts/                     Install scripts for k3s and the add-ons
 docs/                        Architecture, hardware, status, redeploy, secrets,
-                             upgrade plan, GitOps plan, blog rebuild, rebuild write-up
+                             upgrade plan, rolling OS runbook, GitOps plan,
+                             blog rebuild, rebuild write-up
 gitops/                      Argo CD root app-of-apps + 16 children tracking dev
 services/                    First-party service source (blog post editor API)
 ```
