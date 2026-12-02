@@ -7,3 +7,4 @@ resources:
   - ingress.yaml
   - dns-egress.yaml
   - longhorn-ingress.yaml
+  - share-manager-nfs.yaml
