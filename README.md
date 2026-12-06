@@ -1,6 +1,7 @@
 # Raspberry Pi Dramble
 
-A four-node Raspberry Pi 4 Kubernetes cluster running **k3s**, **Longhorn**
+A six-node Kubernetes cluster — one x86_64 control plane, four Raspberry Pi 4
+agents, and one Compute Module 4 NAS node — running **k3s**, **Longhorn**
 storage, **MetalLB** load balancing, and **Traefik** ingress with Let's Encrypt
 TLS. This repository documents the cluster as it actually runs and contains the
 manifests needed to rebuild it from scratch.
@@ -36,8 +37,9 @@ pull requests are no longer opened against it. See
 | | |
 |---|---|
 | Distribution | k3s `v1.36.6+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
-| Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × x86_64 `dflake-nettop` (tainted server) |
-| Storage | Longhorn `1.13.0`, `longhorn` default StorageClass, 3 replicas |
+| Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × CM4 NAS node `kube5` + 1 × x86_64 `dflake-nettop` (tainted server) |
+| Storage | Longhorn `1.13.0`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
+| NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), future Longhorn backup target |
 | Load balancer | MetalLB `0.16.2`, L2 pool `192.168.0.201–192.168.0.250` |
 | Ingress | Traefik `3.7.19` (chart `42.4.1`) at `192.168.0.201` — unchanged by the control-plane move |
 | TLS | Traefik built-in ACME (TLS-ALPN), Let's Encrypt production |
@@ -52,14 +54,17 @@ pull requests are no longer opened against it. See
 > in [docs/cluster-status.md](docs/cluster-status.md), and the plan they came
 > from is [docs/upgrade.md](docs/upgrade.md).
 
-> **Status:** five nodes `Ready` on k3s `v1.36.6+k3s1` (Ubuntu 26.04.1),
+> **Status:** six nodes `Ready` on k3s `v1.36.6+k3s1` (Ubuntu 26.04.1),
 > all five volumes `healthy` with 15 replicas, **all fourteen public hostnames
 > serving valid Let's Encrypt certificates** (7 certificates), Prometheus **29
 > targets / 0 down**. The frozen 2021 stack was retired by a full rebuild on
 > 2026-11-15/16 — before-and-after is recorded in
 > [docs/cluster-status.md](docs/cluster-status.md).
 >
-> **Current work:** all rebuild action items are complete. Argo CD reconciles the
+> **Current work:** all rebuild action items are complete. `kube5` joined on
+> 2026-12-06 as a CM4 NAS node; its five-drive RAID5 is recovering and will
+> become the NAS export and Longhorn backup target
+> ([docs/kube5-nas.md](docs/kube5-nas.md)). Argo CD reconciles the
 > cluster from `dev` (root + 16 children), with sealed secrets, Grafana
 > dashboards, NetworkPolicies and PDBs in place. The blog post editor API is
 > added through the same GitOps path. See
@@ -95,10 +100,10 @@ cluster/                     Manifests for everything the cluster runs
   workloads/                 mysite, jekyll, whoami, blog-cms-api
   dashboards/                IngressRoutes for Grafana/Longhorn UIs
   secrets/                   Secret requirements + example manifests (no values)
-scripts/                     Install scripts for k3s and the add-ons
+scripts/                     Install scripts for k3s, add-ons and kube5 storage
 docs/                        Architecture, hardware, status, redeploy, secrets,
                              upgrade plan, rolling OS runbook, GitOps plan,
-                             blog rebuild, rebuild write-up
+                             kube5 NAS, blog rebuild, rebuild write-up
 gitops/                      Argo CD root app-of-apps + 16 children tracking dev
 services/                    First-party service source (blog post editor API)
 ```

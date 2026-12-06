@@ -1,9 +1,15 @@
 # Hardware
 
-Four Raspberry Pi 4 Model B boards, each booting from a USB SSD, form the
-cluster. Two additional boards (`rpi-argon`, `rpi-retropie`) were removed from
-the cluster on 2026-11-14 after being unreachable for an extended period. See
-[cluster-status.md](cluster-status.md).
+Four Raspberry Pi 4 Model B boards, each booting from a USB SSD, plus one
+Raspberry Pi **Compute Module 4 (CM4)** NAS node (`kube5`) on an **Axzez
+Interceptor v1.0** carrier, form the Pi-class part of the cluster. An always-on
+x86_64 machine (`dflake-nettop`) runs the control plane. Two additional boards
+(`rpi-argon`, `rpi-retropie`) were removed from the cluster on 2026-11-14 after
+being unreachable for an extended period. See [cluster-status.md](cluster-status.md).
+
+`kube5` and its five-drive RAID5 are documented in
+[kube5-nas.md](kube5-nas.md); this page records the shared platform and the
+node inventory.
 
 ## Bill of materials
 
@@ -23,19 +29,41 @@ the cluster on 2026-11-14 after being unreachable for an extended period. See
 There is no SD card in any node: the firmware, `/boot/firmware`, and root
 filesystem all live on the USB SSD.
 
+## kube5 bill of materials
+
+`kube5` is not a Pi 4 board; it is a CM4 carrier with bulk storage attached.
+The full build and recovery record is [kube5-nas.md](kube5-nas.md).
+
+| Component | Detail |
+|---|---|
+| Board | Raspberry Pi Compute Module 4 Rev 1.0, 8 GB RAM |
+| SoC | Broadcom BCM2711, 4 × Cortex-A72 @ 2000 MHz (`over_voltage=6`) |
+| Carrier | **Axzez Interceptor v1.0** — 5 × SATA via onboard JMB585, 4 × GbE |
+| Boot disk | SanDisk 3.2Gen1 USB flash, 114.6 GB (`sdf`) — **not** a Longhorn disk |
+| SATA controller | JMB585 (onboard the Interceptor), PCIe x1, direct-connected (no backplane) |
+| Data drives | 5 × Toshiba N300 4 TB (`HDWG440`), 6.0 Gbps, RAID5 `md127` |
+| Power supply | Corsair RM750e (2025), 750 W, Corsair Type 4 cables only |
+| Enclosure | Open-frame shelf with two push-pull fans; 3D-printed cage planned |
+| Network | Interceptor 4 × GbE (managed switch); one port used at `192.168.0.65/24` |
+| Power | UPS-backed, shared with `dflake-nettop` and `kube1`–`kube4` |
+
+The drives were deliberately **direct-connected** after a trayless backplane
+produced CRC errors and drive-death reports. All five negotiate 6.0 Gbps, passed
+SMART, and held 20–21 °C at idle during bring-up. Keep them below 45 °C.
+
 ## Operating system
 
 | | |
 |---|---|
 | Distribution | Ubuntu Server 26.04.1 LTS (raspi), 64-bit |
-| Kernel | `7.0.0-1023-raspi` |
+| Kernel | `7.0.0-1024-raspi` |
 | Init | systemd |
 | Swap | Disabled (`swapon --show` empty) |
 | Firewall | ufw installed, inactive |
 | cgroup | v2 (`cgroup2fs`) — no kernel arguments required |
 | Container runtime | containerd, bundled with k3s |
 
-All four nodes were **reimaged on 2026-11-15**. The previous install (Debian 11,
+All four Pi 4 nodes were **reimaged on 2026-11-15**. The previous install (Debian 11,
 kernel `5.10.92-v8+`, dhcpcd, cgroup v1 kernel arguments) was retired with the
 rebuild; see [upgrade.md](upgrade.md).
 
@@ -48,11 +76,12 @@ rebuild; see [upgrade.md](upgrade.md).
 | `kube2` | 192.168.0.62 | k3s agent | **Ready**, `v1.36.6+k3s1` (only `k3s-agent.service` exists now) |
 | `kube3` | 192.168.0.63 | k3s agent | **Ready**, `v1.36.6+k3s1` |
 | `kube4` | 192.168.0.64 | k3s agent | **Ready**, `v1.36.6+k3s1` |
+| `kube5` | 192.168.0.65 | k3s agent, NAS (`md127`), Longhorn backup target | **Ready**, `v1.36.6+k3s1` |
 
 `rpi-argon` (192.168.0.37) and `rpi-retropie` (192.168.0.7) were removed from
 the cluster on 2026-11-14 and are not part of the rebuild.
 
-All four current nodes use the same `/etc/hosts` mapping. It was recreated on
+All current nodes use the same `/etc/hosts` mapping. It was recreated on
 2026-11-15, replacing cloud-init's `127.0.1.1 <hostname>` line so that nodes
 resolve each other by name:
 
@@ -62,6 +91,7 @@ resolve each other by name:
 192.168.0.62 kube2 kube2.devinflake.com
 192.168.0.63 kube3 kube3.devinflake.com
 192.168.0.64 kube4 kube4.devinflake.com
+192.168.0.65 kube5 kube5.devinflake.com
 ```
 
 ## Boot configuration
@@ -94,12 +124,26 @@ gpu_mem=16
   with `over_voltage=6`, GPU memory pinned to 16 MB. Verified on every node —
   no `wlan0`, empty `/sys/class/bluetooth`, `scaling_max_freq=2000000`,
   `get_throttled=0x0`, idle 46–54 °C.
-- Because Wi-Fi is gone, **`wpa_supplicant.service` was disabled on all four**
-  (`systemctl disable --now wpa_supplicant`) — the image had left it enabled and
-  running. Nothing legitimate used it: `NetworkManager` is inactive and
-  `systemd-networkd` drives `eth0`.
+- Because Wi-Fi is gone, **`wpa_supplicant.service` was disabled on all four Pi 4
+  nodes** (`systemctl disable --now wpa_supplicant`) — the image had left it
+  enabled and running. Nothing legitimate used it: `NetworkManager` is inactive
+  and `systemd-networkd` drives `eth0`.
 - Reapply both after any reimage. If Wi-Fi is ever wanted again: delete the two
   `dtoverlay` lines and `systemctl enable --now wpa_supplicant`.
+- **`ModemManager` was enabled and running on all five Pi-class nodes with no
+  WWAN hardware** (2026-12-06). It was stopped, disabled and masked:
+
+  ```bash
+  sudo systemctl disable --now ModemManager.service
+  sudo systemctl mask ModemManager.service      # also blocks D-Bus activation
+  ```
+
+  Verify with `systemctl is-enabled ModemManager` → `masked`,
+  `systemctl is-active ModemManager` → `inactive`, and
+  `pgrep -a ModemManager` → no output. Undo with
+  `sudo systemctl unmask ModemManager` if a cellular modem is ever attached.
+  `dflake-nettop` was not reached (password-only SSH); check and disable it
+  there too if present.
 
 `/boot/firmware/current/cmdline.txt` (single line):
 
@@ -113,6 +157,34 @@ root=LABEL=writable rootfstype=ext4 rootwait fixrtc
 cgroup v1; this kernel boots cgroup v2 by default — verify with
 `stat -fc %T /sys/fs/cgroup` → `cgroup2fs`, which is what Kubernetes wants
 anyway.
+
+### kube5 (CM4) additions
+
+The CM4 carrier needs its own overlays and the SATA controller needs 32-bit DMA
+on this kernel. Added to `/boot/firmware/config.txt`:
+
+```ini
+[cm4]
+otg_mode=1
+dtparam=spi=on
+dtoverlay=audremap
+dtoverlay=spi-gpio40-45
+
+[all]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+over_voltage=6
+arm_freq=2000
+gpu_mem=16
+dtparam=watchdog=on
+
+# kube5: force 32-bit DMA for the JMB585 SATA controller
+dtoverlay=pcie-32bit-dma
+```
+
+`dtoverlay=pcie-32bit-dma` is required for reliable DMA to the JMB585; the
+pre-change file is saved as `/boot/firmware/config.txt.bak.20261204-170142`.
+Details and the drive mapping are in [kube5-nas.md](kube5-nas.md).
 
 ## Networking
 
@@ -164,15 +236,19 @@ pod stalls in `ContainerCreating` with
 `MountVolume.MountDevice failed … exit status 32`.
 
 ```bash
-sudo apt-get install -y nfs-common   # installed on all four, 2026-11-15
+sudo apt-get install -y nfs-common   # installed on all four Pi 4 nodes, 2026-11-15
 ```
 
 `open-iscsi` and `nfs-common` are the Longhorn prerequisites; the iSCSI daemon
 ships disabled and has to be started:
 
 ```bash
-sudo systemctl enable --now iscsid    # active and enabled on all four, 2026-11-15
+sudo systemctl enable --now iscsid    # active and enabled on all four Pi 4 nodes, 2026-11-15
 ```
+
+`kube5` was checked separately and also carries `mdadm` and `smartmontools` for
+the RAID5, plus `lvm2`/`cryptsetup` (`dmsetup`, `dm_crypt`) for Longhorn's node
+checks. See [kube5-nas.md](kube5-nas.md#installed-extras).
 
 ## Health baseline
 
@@ -210,3 +286,10 @@ installed: 33–44 min uptime, load under 0.25, ~470 MB used, 3.5 G of 458 G,
 
 No under-voltage or thermal throttling has occurred on any node, on either
 install.
+
+`kube5` (CM4, 8 GB) was brought up on 2026-12-05/06 and measured separately:
+≈1.2 GiB of 7.7 GiB RAM in use with the k3s agent running, 6.7 G of 113 G used
+on the USB boot flash, `get_throttled=0x0`, and drives at 20–28 °C through the
+initial SMART checks and O_DIRECT soak. A settled baseline under NAS load will
+be recorded in [kube5-nas.md](kube5-nas.md) after the RAID5 rebuild and `fsck`
+finish.
