@@ -304,7 +304,7 @@ machine itself. This is the only step where the Kubernetes API goes away.
    kubectl get nodes
    ```
 
-6. **Verify** — kernel on nettop, all five nodes `Ready`, every volume
+6. **Verify** — kernel on nettop, all six nodes `Ready`, every volume
    `healthy`, Argo all `Synced/Healthy`, the HTTP matrix in §4, and CoreDNS
    still has two replicas.
 

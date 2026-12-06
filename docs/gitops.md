@@ -46,7 +46,8 @@ All four gates below are **satisfied** — evidence in
 
 - ✅ k3s is on a Kubernetes minor inside Argo CD's tested range (`1.36`);
 - ✅ Longhorn, MetalLB and Traefik support that minor and are migrated;
-- ✅ all five nodes are `Ready` and all five Longhorn volumes are `healthy`;
+- ✅ all six nodes are `Ready` (`kube5` is the CM4 NAS node) and all five
+  Longhorn volumes are `healthy`;
 - ✅ the workloads are reachable over HTTPS again — all fourteen hostnames serve
   valid Let's Encrypt certificates.
 

@@ -62,7 +62,7 @@ SMART, and held 20–21 °C at idle during bring-up. Keep them below 45 °C.
 | cgroup | v2 (`cgroup2fs`) — no kernel arguments required |
 | Container runtime | containerd, bundled with k3s |
 
-All four nodes were **reimaged on 2026-11-15**. The previous install (Debian 11,
+All four Pi 4 nodes were **reimaged on 2026-11-15**. The previous install (Debian 11,
 kernel `5.10.92-v8+`, dhcpcd, cgroup v1 kernel arguments) was retired with the
 rebuild; see [upgrade.md](upgrade.md).
 
@@ -235,14 +235,14 @@ pod stalls in `ContainerCreating` with
 `MountVolume.MountDevice failed … exit status 32`.
 
 ```bash
-sudo apt-get install -y nfs-common   # installed on all four, 2026-11-15
+sudo apt-get install -y nfs-common   # installed on all four Pi 4 nodes, 2026-11-15
 ```
 
 `open-iscsi` and `nfs-common` are the Longhorn prerequisites; the iSCSI daemon
 ships disabled and has to be started:
 
 ```bash
-sudo systemctl enable --now iscsid    # active and enabled on all four, 2026-11-15
+sudo systemctl enable --now iscsid    # active and enabled on all four Pi 4 nodes, 2026-11-15
 ```
 
 `kube5` was checked separately and also carries `mdadm` and `smartmontools` for
