@@ -1,11 +1,11 @@
 # Hardware
 
 Four Raspberry Pi 4 Model B boards, each booting from a USB SSD, plus one
-Raspberry Pi **Compute Module 4 (CM4)** NAS node (`kube5`), form the
-Pi-class part of the cluster. An always-on x86_64 machine (`dflake-nettop`)
-runs the control plane. Two additional boards (`rpi-argon`, `rpi-retropie`)
-were removed from the cluster on 2026-11-14 after being unreachable for an
-extended period. See [cluster-status.md](cluster-status.md).
+Raspberry Pi **Compute Module 4 (CM4)** NAS node (`kube5`) on an **Axzez
+Interceptor v1.0** carrier, form the Pi-class part of the cluster. An always-on
+x86_64 machine (`dflake-nettop`) runs the control plane. Two additional boards
+(`rpi-argon`, `rpi-retropie`) were removed from the cluster on 2026-11-14 after
+being unreachable for an extended period. See [cluster-status.md](cluster-status.md).
 
 `kube5` and its five-drive RAID5 are documented in
 [kube5-nas.md](kube5-nas.md); this page records the shared platform and the
@@ -38,12 +38,13 @@ The full build and recovery record is [kube5-nas.md](kube5-nas.md).
 |---|---|
 | Board | Raspberry Pi Compute Module 4 Rev 1.0, 8 GB RAM |
 | SoC | Broadcom BCM2711, 4 × Cortex-A72 @ 2000 MHz (`over_voltage=6`) |
+| Carrier | **Axzez Interceptor v1.0** — 5 × SATA via onboard JMB585, 4 × GbE |
 | Boot disk | SanDisk 3.2Gen1 USB flash, 114.6 GB (`sdf`) — **not** a Longhorn disk |
-| SATA controller | JMB585, PCIe x1, direct-connected (no backplane) |
+| SATA controller | JMB585 (onboard the Interceptor), PCIe x1, direct-connected (no backplane) |
 | Data drives | 5 × Toshiba N300 4 TB (`HDWG440`), 6.0 Gbps, RAID5 `md127` |
 | Power supply | Corsair RM750e (2025), 750 W, Corsair Type 4 cables only |
 | Enclosure | Open-frame shelf with two push-pull fans; 3D-printed cage planned |
-| Network | On-board Gigabit Ethernet, static `192.168.0.65/24` |
+| Network | Interceptor 4 × GbE (managed switch); one port used at `192.168.0.65/24` |
 | Power | UPS-backed, shared with `dflake-nettop` and `kube1`–`kube4` |
 
 The drives were deliberately **direct-connected** after a trayless backplane

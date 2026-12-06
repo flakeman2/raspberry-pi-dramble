@@ -1,8 +1,9 @@
 # kube5: the NAS node
 
-`kube5` is the sixth cluster node: a Raspberry Pi **Compute Module 4 (CM4)**
-carrier board with five 4 TB SATA drives attached directly, built to act as a
-NAS and, once the array is trusted, as the cluster's Longhorn backup target.
+`kube5` is the sixth cluster node: a Raspberry Pi **Compute Module 4 (CM4)** on
+an **Axzez Interceptor v1.0** carrier board, with five 4 TB SATA drives attached
+directly, built to act as a NAS and, once the array is trusted, as the cluster's
+Longhorn backup target.
 
 It is deliberately **not** a Longhorn storage node. Its only Longhorn disk is
 the USB boot flash, and both the node and that disk have scheduling disabled.
@@ -19,14 +20,14 @@ yet** — see [Pending](#pending).
 |---|---|
 | Board | Raspberry Pi Compute Module 4 Rev 1.0, 8 GB RAM |
 | SoC | Broadcom BCM2711, 4 × Cortex-A72 @ 2000 MHz (`over_voltage=6`) |
-| Carrier | CM4 IO-style carrier with PCIe, USB and 1 GbE |
+| Carrier | **Axzez Interceptor v1.0** — 5 × SATA via onboard JMB585, 4 × GbE, 2 × HDMI |
 | Boot disk | SanDisk 3.2Gen1 USB flash, 114.6 GB (`sdf`) — not a Longhorn disk |
-| SATA controller | JMB585, PCIe x1 |
+| SATA controller | JMB585 (onboard the Interceptor), PCIe x1 |
 | Data drives | 5 × Toshiba N300 4 TB (`HDWG440`), 6.0 Gbps, no hardware RAID |
 | Power supply | Corsair RM750e (2025), 750 W, only Corsair Type 4 cables |
 | Enclosure | Open-frame shelf; drives direct-connected, 3D-printed cage planned |
 | Cooling | Two push-pull fans; target < 45 °C per drive |
-| Network | On-board Gigabit Ethernet, `192.168.0.65/24` |
+| Network | Interceptor 4 × GbE (managed RTL8367RB switch); one port used, `192.168.0.65/24` |
 | OS | Ubuntu Server 26.04.1 LTS (raspi), kernel `7.0.0-1024-raspi` |
 | k3s | `v1.36.6+k3s1` agent |
 
