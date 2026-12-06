@@ -10,8 +10,8 @@
 | `backup-nettop.sh` | `dflake-nettop`, **dflake cron** | Ship a `READY` staged tree to the workstation, then pull the four `.kube` secrets back. No sudo; explicit include lists enforce exclusions; `--preflight` and `--dry-run` |
 | `verify-docs.sh` | workstation (needs `KUBECONFIG`) | Assert documented numbers against the **live** cluster — 18 checks. Not CI: it needs cluster credentials |
 | `check-updates.sh` | anywhere with `gh` + network | Compare every version pin against upstream and report what is newer. Not a merge gate: it needs the network, so a flaky upstream must not block a PR |
-| `md127-rebuild-monitor.sh` | `kube5` (systemd) | Log md rebuild progress every 5 min; warn on stalls or drive temps ≥ 45 °C; exit when the array is idle |
-| `md127-rebuild-monitor.service` | `kube5` | systemd unit for the monitor above |
+| `md-array-health.sh` | `kube5` (systemd) | Watch md arrays: rebuild/resync/reshape/check progress, stalls, degraded or faulty members, SMART health, sector errors, temperature; push deduplicated ntfy alerts and a resolved notice when a condition clears |
+| `md-array-health.service` | `kube5` | systemd unit for the monitor above (`ARRAY=/dev/md127`, 5-minute checks) |
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
 

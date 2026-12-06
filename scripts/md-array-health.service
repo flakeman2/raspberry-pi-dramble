@@ -1,0 +1,20 @@
+[Unit]
+Description=md RAID array health monitor (rebuild, members, SMART, temperature)
+Documentation=file:///usr/local/bin/md-array-health
+After=local-fs.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=ARRAY=/dev/md127
+Environment=INTERVAL=300
+Environment=TEMP_LIMIT=45
+Environment=NTFY_URL_FILE=/etc/md-array-health/ntfy-url
+ExecStart=/usr/local/bin/md-array-health
+Restart=always
+RestartSec=60
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

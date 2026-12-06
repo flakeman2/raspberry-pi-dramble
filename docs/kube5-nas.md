@@ -114,7 +114,7 @@ nodes, but kube5 was checked and completed explicitly:
 
 Longhorn's node conditions require `[dmsetup nfs-common open-iscsi cryptsetup]`;
 all report `True` on kube5. `iscsid` is `enabled` and active. The
-`md127-rebuild-monitor` service is also installed (see [Monitoring](#monitoring)).
+`md-array-health` service is also installed (see [Monitoring](#monitoring)).
 
 **Disabled services.** The image enables `ModemManager` even though this CM4 has
 no WWAN hardware. It was stopped, disabled and masked on 2026-12-06
@@ -275,23 +275,59 @@ After the rebuild:
 
 ## Monitoring
 
-[`scripts/md127-rebuild-monitor.sh`](../scripts/md127-rebuild-monitor.sh) runs as
-`md127-rebuild-monitor.service`, checking every 5 minutes and logging to
-`/var/log/md127-rebuild-monitor.log`. It exits when the array goes idle and warns
-when progress stops or a member reaches **45 °C**:
+[`scripts/md-array-health.sh`](../scripts/md-array-health.sh) runs as
+`md-array-health.service` and checks `/dev/md127` every 5 minutes. It covers
+more than rebuild progress:
+
+- rebuild, resync, reshape, check and repair progress, speed and ETA, with a
+  stall warning after three checks (~15 min) without movement;
+- a degraded array, missing members, and members marked `faulty` or `removed`;
+- SMART overall health, `Current_Pending_Sector`, `Offline_Uncorrectable`,
+  `Reallocated_Sector_Ct` and `UDMA_CRC_Error_Count` on every member drive;
+- drive temperature, warning at **45 °C** and clearing at 42 °C, so a drive
+  hovering at the limit does not flap.
+
+Alerts go to ntfy, the same topic Alertmanager uses. Each problem is sent once,
+re-sent only after six hours or when its detail changes, and followed by a
+single "alert cleared" notification when it resolves. The topic URL is read
+from `/etc/md-array-health/ntfy-url` (`root:root 0600`), copied from the
+`alertmanager-ntfy` secret in `monitoring`; the script never logs it.
+
+The service starts at boot and keeps watching after the rebuild. That is the
+point: a drive that fails a month later should page, not wait for someone to
+read `/proc/mdstat`.
 
 ```bash
-systemctl status md127-rebuild-monitor
-tail -f /var/log/md127-rebuild-monitor.log
+systemctl status md-array-health
+tail -f /var/log/md-array-health.log
+sudo md-array-health --once /dev/md127   # one check; exit 1 if anything is active
 ```
+
+Install or update it from the repo:
+
+```bash
+sudo install -m 0755 scripts/md-array-health.sh /usr/local/bin/md-array-health
+sudo install -m 0644 scripts/md-array-health.service /etc/systemd/system/
+sudo install -d -m 0700 /etc/md-array-health
+kubectl -n monitoring get secret alertmanager-ntfy \
+  -o go-template='{{.data.url | base64decode}}' \
+  | sudo tee /etc/md-array-health/ntfy-url >/dev/null
+sudo chmod 600 /etc/md-array-health/ntfy-url
+sudo systemctl daemon-reload && sudo systemctl enable --now md-array-health
+```
+
+Tuning is by environment variable: `TEMP_LIMIT`, `TEMP_CLEAR`, `STALL_LIMIT`,
+`RENOTIFY`, `PENDING_LIMIT`, `REALLOC_LIMIT`, `CRC_LIMIT`, `SMART=0`, and
+`WATCH_DISKS` for drives outside the array. Runtime state and the last rebuild
+position live in `/var/lib/md-array-health/`, so a restart neither re-alerts nor
+loses its place. The log rotates itself at 5 MB.
 
 [`scripts/kube5-drive-health.sh`](../scripts/kube5-drive-health.sh) prints the
 serial map, SMART health, temperatures, non-zero error counters and md state in
 one read-only pass.
 
-Prometheus node-exporter already covers CPU, memory and the block devices it can
-see. A future alert should cover md degradation and drive temperature; until
-then the monitor log is the signal.
+Prometheus node-exporter still provides CPU, memory and block-device metrics;
+the monitor is the paging path for the array itself.
 
 ## Pending
 

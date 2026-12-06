@@ -54,4 +54,4 @@ done
 echo "(no output above means all counters are zero)"
 echo
 echo "== monitor log (last 10 lines) =="
-tail -10 "/var/log/${NAME}-rebuild-monitor.log" 2>/dev/null || echo "(no monitor log)"
+tail -10 "/var/log/md-array-health.log" 2>/dev/null || echo "(no monitor log)"

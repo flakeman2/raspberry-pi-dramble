@@ -384,12 +384,14 @@ irreplaceable. See [kube5-nas.md](kube5-nas.md).
   CronJob failure. **Certificate expiry is deliberately deferred**: Traefik's
   ACME certificate lives in a file on its PVC, so there is no cert-manager
   expiration metric to alert on.
-- **kube5 drive health is not yet in Prometheus.** The rebuild monitor
-  (`md127-rebuild-monitor`) warns on stalls and ≥45 °C to
-  `/var/log/md127-rebuild-monitor.log`, and `scripts/kube5-drive-health.sh`
+- **kube5 drive health is not yet in Prometheus.** The `md-array-health`
+  service watches rebuild progress, degraded or faulty members, SMART health,
+  pending/reallocated/CRC counters and drive temperature, and pushes
+  deduplicated ntfy alerts with a resolved notice; `scripts/kube5-drive-health.sh`
   prints SMART/md state on demand. A future node-exporter textfile collector or
-  a smartctl exporter should alert on md degradation, reallocated sectors and
-  drive temperature. See [kube5-nas.md](kube5-nas.md#monitoring).
+  a smartctl exporter should surface the same signals as metrics so Grafana and
+  Alertmanager can page independently of the host daemon. See
+  [kube5-nas.md](kube5-nas.md#monitoring).
 
 ### 14. ~~Cleanup~~ — verified done 2026-11-22
 
@@ -544,8 +546,9 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
 - **Caveat:** role 0 (`sdb1`) is at event 7648 vs the array's 7757, so chunks
   written in that window may be stale without a read error. The rebuild makes
   the array redundant again but does **not** repair those blocks.
-- **Monitoring:** `md127-rebuild-monitor.service` logs progress every 5 minutes
-  and warns on stalls or ≥45 °C.
+- **Monitoring:** `md-array-health.service` checks every 5 minutes and pushes
+  ntfy alerts for stalls, degraded or faulty members, SMART errors and ≥45 °C,
+  with a resolved notice when a condition clears.
 - **Still open:** finish rebuild → full `repair` → `fsck -f` → mount RW →
   `/srv/nas` NFS export → Longhorn `BackupTarget` + recurring snapshot/backup
   jobs → persist `ARRAY`/fstab/tunables → add drive-health alerts.
