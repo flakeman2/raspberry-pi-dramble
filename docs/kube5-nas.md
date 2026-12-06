@@ -1,0 +1,317 @@
+# kube5: the NAS node
+
+`kube5` is the sixth cluster node: a Raspberry Pi **Compute Module 4 (CM4)**
+carrier board with five 4 TB SATA drives attached directly, built to act as a
+NAS and, once the array is trusted, as the cluster's Longhorn backup target.
+
+It is deliberately **not** a Longhorn storage node. Its only Longhorn disk is
+the USB boot flash, and both the node and that disk have scheduling disabled.
+Longhorn replicas stay on the four Pi 4 nodes' SSDs; `md127` is reserved for
+bulk NAS data and backups.
+
+Status on 2026-12-06: joined as a k3s agent and `Ready`; the five-drive RAID5
+is rebuilding. The NAS export and Longhorn backup target are **not configured
+yet** — see [Pending](#pending).
+
+## Bill of materials
+
+| Component | Detail |
+|---|---|
+| Board | Raspberry Pi Compute Module 4 Rev 1.0, 8 GB RAM |
+| SoC | Broadcom BCM2711, 4 × Cortex-A72 @ 2000 MHz (`over_voltage=6`) |
+| Carrier | CM4 IO-style carrier with PCIe, USB and 1 GbE |
+| Boot disk | SanDisk 3.2Gen1 USB flash, 114.6 GB (`sdf`) — not a Longhorn disk |
+| SATA controller | JMB585, PCIe x1 |
+| Data drives | 5 × Toshiba N300 4 TB (`HDWG440`), 6.0 Gbps, no hardware RAID |
+| Power supply | Corsair RM750e (2025), 750 W, only Corsair Type 4 cables |
+| Enclosure | Open-frame shelf; drives direct-connected, 3D-printed cage planned |
+| Cooling | Two push-pull fans; target < 45 °C per drive |
+| Network | On-board Gigabit Ethernet, `192.168.0.65/24` |
+| OS | Ubuntu Server 26.04.1 LTS (raspi), kernel `7.0.0-1024-raspi` |
+| k3s | `v1.36.6+k3s1` agent |
+
+### Why direct-connected drives, not a backplane
+
+The original plan was a RackChoice R35-6GB trayless 6-bay enclosure. It was
+rejected after CRC errors and drive-death reports, weak cooling, and wear from
+the trayless connectors. The drives are now cabled straight to the JMB585 with
+no backplane in the path. The conversion was verified before any array work:
+
+- all five drives negotiated **6.0 Gbps**;
+- SMART `PASSED`, with **0** reallocated, pending, offline-uncorrectable and
+  UDMA CRC errors;
+- a 50 s five-way concurrent `O_DIRECT` read soak sustained **85.6–85.9 MB/s
+  per drive (~428 MB/s aggregate)** with zero ATA errors;
+- idle temperatures 20–21 °C.
+
+This is close to the practical ceiling of a PCIe x1 link shared by five SATA
+ports, so expect NAS throughput in the hundreds of MB/s, not line-rate SATA.
+
+### Drive mapping by serial
+
+Device names move between boots, so map by serial. The array roles are fixed by
+the superblocks.
+
+| Device | Serial | `md127` role |
+|---|---|---|
+| `sda` | `12X0A02GFZ1G` | 4 |
+| `sdb` | `12X0A0TDFZ1G` | 0 |
+| `sdc` | `12J0A178FZ1G` | 3 |
+| `sdd` | `12X0A0QJFZ1G` | 1 |
+| `sde` | `12X0A0PXFZ1G` | 2 |
+| `sdf` | SanDisk USB | boot flash (`/boot/firmware`, `/`) |
+
+Label both ends of every SATA cable `ata1`…`ata5`; the cable order **is** the
+drive order, and the controller does not tell you which port a disk is on.
+
+## Boot configuration
+
+The CM4 carrier needs a few overlays the Pi 4 nodes do not. Relevant
+`/boot/firmware/config.txt` lines:
+
+```ini
+[cm4]
+otg_mode=1
+dtparam=spi=on
+dtoverlay=audremap
+dtoverlay=spi-gpio40-45
+
+[all]
+dtoverlay=disable-bt
+dtoverlay=disable-wifi
+
+over_voltage=6
+arm_freq=2000
+gpu_mem=16
+dtparam=watchdog=on
+
+# kube5: force 32-bit DMA for the JMB585 SATA controller
+dtoverlay=pcie-32bit-dma
+```
+
+`dtoverlay=pcie-32bit-dma` is required for reliable PCIe DMA to the JMB585 on
+this kernel; the original `config.txt` is saved as
+`/boot/firmware/config.txt.bak.20261204-170142`. Do not remove it while
+diagnosing disk errors — without it the controller can fail under load.
+
+`cmdline.txt` is the stock Ubuntu one; no cgroup arguments are needed (cgroup
+v2 is the default).
+
+## Installed extras
+
+The base Ubuntu image already carries `open-iscsi` and `nfs-common` on the Pi 4
+nodes, but kube5 was checked and completed explicitly:
+
+| Package | Why |
+|---|---|
+| `mdadm` | assemble, inspect and monitor `md127` |
+| `smartmontools` | drive health, temperature and error counters |
+| `nfs-common` | mount Longhorn RWX volumes (share-manager) |
+| `open-iscsi` | Longhorn block devices; `iscsid` enabled |
+| `lvm2` | `dmsetup`, required by Longhorn |
+| `cryptsetup` | `dm_crypt`, required by the Longhorn node check |
+
+Longhorn's node conditions require `[dmsetup nfs-common open-iscsi cryptsetup]`;
+all report `True` on kube5. `iscsid` is `enabled` and active. The
+`md127-rebuild-monitor` service is also installed (see [Monitoring](#monitoring)).
+
+**Disabled services.** The image enables `ModemManager` even though this CM4 has
+no WWAN hardware. It was stopped, disabled and masked on 2026-12-06
+(`systemctl disable --now ModemManager.service; systemctl mask
+ModemManager.service`); masking also blocks its D-Bus activation file. The same
+was done on `kube1`–`kube4`. See
+[hardware.md](hardware.md#boot-configuration).
+
+## Joining the cluster
+
+kube5 joins exactly like the Pi 4 agents, using
+[`scripts/install-agent.sh`](../scripts/install-agent.sh) with
+`K3S_URL=https://192.168.0.44:6443` and the current agent token. Before joining:
+
+1. set the hostname to `kube5` and add the cluster `/etc/hosts` mapping
+   (including `192.168.0.65 kube5 kube5.devinflake.com`);
+2. set the static address `192.168.0.65/24` in netplan;
+3. apply the boot configuration above and reboot;
+4. confirm `stat -fc %T /sys/fs/cgroup` is `cgroup2fs`.
+
+After it is `Ready`, keep Longhorn off the USB boot flash:
+
+```bash
+kubectl -n longhorn-system patch node.longhorn.io kube5 --type merge -p \
+  '{"spec":{"allowScheduling":false}}'
+
+# The auto-created disk is /var/lib/longhorn on the USB flash.
+DISK=$(kubectl -n longhorn-system get node.longhorn.io kube5 \
+  -o jsonpath='{.spec.disks}' | jq -r 'keys[0]')
+kubectl -n longhorn-system patch node.longhorn.io kube5 --type json -p \
+  "[{\"op\":\"replace\",\"path\":\"/spec/disks/$DISK/allowScheduling\",\"value\":false},
+    {\"op\":\"add\",\"path\":\"/spec/disks/$DISK/tags\",\"value\":[\"usb-boot\"]}]"
+```
+
+Verify **0 replicas** land on kube5 and all five volumes stay healthy:
+
+```bash
+kubectl -n longhorn-system get replicas.longhorn.io \
+  -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,RUNNING:.status.currentState
+kubectl -n longhorn-system get volumes.longhorn.io
+```
+
+This is why kube5 can run Longhorn's instance-manager and CSI components while
+holding no volume data: it is a client of the storage layer, not a member of it.
+
+## `md127`: the five-drive RAID5
+
+The array predates the cluster. It was created on 2022-05-21 as `rpi-nas:0`
+with five 4 TB disks, a 512 KiB chunk and an internal write-intent bitmap, and
+carries an ext4 filesystem (`a4978cd8-4bc4-4bab-8f9a-81ca586ae636`). It was
+inactive in the old hardware — all five members showed as spares, and
+`mdadm.conf` had no `ARRAY` line, so nothing assembled or mounted it at boot.
+
+Metadata read read-only with `mdadm --examine` (2026-12-06):
+
+| Role | Device (current) | Events | Update time | Array state |
+|---|---|---|---|---|
+| 4 | `sda1` | 7757 | 2022-09-07 | `AA.AA` |
+| 3 | `sdc1` | 7757 | 2022-09-07 | `AA.AA` |
+| 1 | `sdd1` | 7757 | 2022-09-07 | `AA.AA` |
+| 0 | `sdb1` | **7648** | 2022-08-07 | `AA.AA` |
+| 2 | `sde1` | 7641 | 2022-06-05 | `AAAAA` |
+
+The newest coherent state is **4 of 5 members at events 7757, with role 2
+missing** (`AA.AA`). Role 0 is one event generation behind the others; role 2
+is older still.
+
+### Read-only recovery
+
+The first pass never wrote to the array:
+
+```bash
+sudo mdadm --stop /dev/md127                    # it was inactive anyway
+sudo mdadm --examine /dev/sd{a,b,c,d,e}1 > /tmp/md127-examine.txt
+
+# Keep the first 16 MiB of each member as metadata insurance.
+for d in sda sdb sdc sdd sde; do
+  sudo dd if=/dev/$d of=/tmp/md127-head-$d.bin bs=1M count=16 status=none
+done
+
+# Assemble the four members that share the newest state, read-only.
+sudo mdadm --assemble --readonly --force --run /dev/md127 \
+  /dev/sdb1 /dev/sdd1 /dev/sdc1 /dev/sda1
+
+sudo mount -o ro,noload /dev/md127 /mnt/recovery
+```
+
+It came up degraded 4/5 (`[UU_UU]`) with **no resync**, and the filesystem
+mounted. `/sys/block/md127/ro` was `1`; `du` and a full directory traversal
+produced **zero read errors**. The `noload` option is important: it skips ext4
+journal replay, so mounting cannot write.
+
+Contents (336 GB used of 15 TB):
+
+| Path | Size | Notes |
+|---|---:|---|
+| `Ubuntu/Downloads` | 106 G | likely re-fetchable |
+| `Ubuntu/Google_Drive` | 96 G | looks like a synced mirror |
+| `RetroPie` | 52 G | includes `Don roms` and `Devin roms` |
+| `Ethan_backup/ethanflakeiscool` | 27 G | |
+| `Amazon Music` | 14 G | 124 artist folders, 2015-era library |
+| `Ubuntu/adobe`, `Pictures`, `Music`, `github.com`, `Documents` | ~15 G | |
+| `crontab` | 4 K | old Leela/MySQL cron entries |
+
+### The consistency caveat
+
+`sdb1` (role 0) is at event **7648** while the array is at **7757**, and the
+kernel said so on assembly:
+
+```
+md127: bitmap file is out of date (7648 < 7757) -- forcing full recovery
+```
+
+The data is **best-effort, not bit-perfect**. Chunks written between those
+events that live on role 0 may be stale, and a read error will not announce it.
+A resync would not fix this: it would recompute parity around the stale data.
+Only a copy compared against a known-good source proves the bytes.
+
+### Read-write full recovery (chosen 2026-12-06)
+
+Rather than copy off the personal set and recreate the array, the decision was
+to keep the existing array, complete it, and let a full rebuild make it
+redundant again:
+
+```bash
+# Allow the rebuild to use the link, then assemble read-write.
+echo 500000 | sudo tee /proc/sys/dev/raid/speed_limit_max
+sudo mdadm --assemble --force --run /dev/md127 \
+  /dev/sdb1 /dev/sdd1 /dev/sdc1 /dev/sda1
+sudo mdadm --readwrite /dev/md127     # it comes up auto-read-only
+
+# `repair` is a no-op on a degraded array; add role 2 as a spare to rebuild.
+sudo mdadm --add /dev/md127 /dev/sde1
+```
+
+**Use `--add`, not `--re-add`.** `--re-add` would trust role 2's 2022 bitmap and
+could expose stale chunks; `--add` forces a full rebuild from the four current
+members.
+
+The rebuild was CPU-bound at first — one `md127_raid5` thread at 100% — so the
+small-system defaults were raised:
+
+```bash
+echo 8192 | sudo tee /sys/block/md127/md/stripe_cache_size
+echo 3    | sudo tee /sys/block/md127/md/group_thread_cnt
+```
+
+Speed went from ~67 MB/s to ~74–77 MB/s, which is I/O-bound near the JMB585's
+practical limit. Expected duration is **~14 hours for the ~16 TB read / 4 TB
+written** rebuild. Do not mount the array while it rebuilds; the monitor and
+`cat /proc/mdstat` are enough.
+
+After the rebuild:
+
+1. run a full 5-device `repair`/`check` (the true surface scan);
+2. `fsck -f /dev/md127` — the ext4 journal from 2022 has still not been replayed;
+3. mount read-write, verify the 336 GB, and only then export it.
+
+## Monitoring
+
+[`scripts/md127-rebuild-monitor.sh`](../scripts/md127-rebuild-monitor.sh) runs as
+`md127-rebuild-monitor.service`, checking every 5 minutes and logging to
+`/var/log/md127-rebuild-monitor.log`. It exits when the array goes idle and warns
+when progress stops or a member reaches **45 °C**:
+
+```bash
+systemctl status md127-rebuild-monitor
+tail -f /var/log/md127-rebuild-monitor.log
+```
+
+[`scripts/kube5-drive-health.sh`](../scripts/kube5-drive-health.sh) prints the
+serial map, SMART health, temperatures, non-zero error counters and md state in
+one read-only pass.
+
+Prometheus node-exporter already covers CPU, memory and the block devices it can
+see. A future alert should cover md degradation and drive temperature; until
+then the monitor log is the signal.
+
+## Pending
+
+- Finish the rebuild, run `fsck`, and mount `md127` read-write.
+- Create `/srv/nas`, set ownership, and export it with NFSv4.1 (or Samba) on the
+  LAN only.
+- Configure Longhorn's `BackupTarget` to `nfs://kube5/...` and add recurring
+  snapshot + backup jobs, keeping an offsite copy for critical data.
+- Persist the array: an `ARRAY` line in `mdadm.conf`, an `/etc/fstab` entry with
+  `nofail`, `update-initramfs`, and the stripe-cache/thread tunables.
+- Document kube5 in [hardware.md](hardware.md) health baselines once the
+  rebuild finishes and temperatures under NAS load are known.
+
+## Safety rules
+
+- Never give `md127` or the HDDs to Longhorn. Keep `allowScheduling: false` on
+  the kube5 node and its `usb-boot` disk.
+- Keep Longhorn off the USB boot flash; it is not a data disk.
+- Do not blindly `mdadm --assemble` or recreate the array. Read the metadata,
+  back up the superblock heads, and keep the first pass read-only.
+- Keep drives below 45 °C. PLA printed parts soften around 55–60 °C, and the
+  drive's own reliability falls off well before that.
+- Keep an offsite copy of anything irreplaceable. RAID5 tolerates one drive, not
+  a house.

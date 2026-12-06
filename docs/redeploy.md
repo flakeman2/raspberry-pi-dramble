@@ -138,6 +138,21 @@ swapon --show                       # empty
 stat -fc %T /sys/fs/cgroup          # cgroup2fs
 ```
 
+Also disable the two services the image enables but this hardware cannot use:
+
+```bash
+# no Wi-Fi radio exists (dtoverlay=disable-wifi)
+sudo systemctl disable --now wpa_supplicant
+
+# no WWAN hardware; mask so D-Bus cannot activate it
+sudo systemctl disable --now ModemManager.service
+sudo systemctl mask ModemManager.service
+```
+
+Verify `systemctl is-enabled wpa_supplicant` → `disabled`,
+`systemctl is-enabled ModemManager` → `masked`, and
+`pgrep -a ModemManager` → no output.
+
 #### 1.5 Reboot
 
 ```bash
@@ -158,6 +173,15 @@ df -h /
 Repeat on `kube2`–`kube4` with their own hostnames/IPs. `rpi-argon` and
 `rpi-retropie` were removed from the cluster in November 2026 and are not part of
 the rebuild.
+
+### 1.6 kube5 (CM4 NAS node)
+
+`kube5` (`192.168.0.65`) uses the same Ubuntu 26.04 image on its USB boot flash,
+but it is a CM4 carrier and needs extra firmware overlays and a 32-bit DMA
+overlay for its JMB585 SATA controller. The CM4/`config.txt` additions, the
+five-drive mapping by serial, and the RAID5 recovery procedure are in
+[kube5-nas.md](kube5-nas.md). Join it exactly like the Pi 4 agents in §2.2,
+then disable Longhorn scheduling on its USB boot disk (§2.4).
 
 ## 2. Install k3s
 
@@ -181,7 +205,7 @@ Retrieve the join token:
 sudo cat /var/lib/rancher/k3s/server/node-token
 ```
 
-### 2.2 Agents (`kube1`–`kube4`)
+### 2.2 Agents (`kube1`–`kube5`)
 
 Copy the repository or just the script to each agent, then:
 
@@ -207,6 +231,34 @@ kubectl get nodes -o wide
 ```
 
 All intended nodes should be `Ready`. Do not continue until they are.
+
+### 2.4 Keep Longhorn off kube5's USB boot flash
+
+`kube5` auto-registers a Longhorn disk at `/var/lib/longhorn` on its USB boot
+flash. Disable scheduling on the node and that disk, and tag the disk so it can
+never be mistaken for capacity:
+
+```bash
+kubectl -n longhorn-system patch node.longhorn.io kube5 --type merge -p \
+  '{"spec":{"allowScheduling":false}}'
+
+DISK=$(kubectl -n longhorn-system get node.longhorn.io kube5 \
+  -o jsonpath='{.spec.disks}' | jq -r 'keys[0]')
+kubectl -n longhorn-system patch node.longhorn.io kube5 --type json -p \
+  "[{\"op\":\"replace\",\"path\":\"/spec/disks/$DISK/allowScheduling\",\"value\":false},
+    {\"op\":\"add\",\"path\":\"/spec/disks/$DISK/tags\",\"value\":[\"usb-boot\"]}]"
+```
+
+Confirm no replicas land on `kube5` and all volumes stay `healthy`:
+
+```bash
+kubectl -n longhorn-system get replicas.longhorn.io \
+  -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeID,RUNNING:.status.currentState
+kubectl -n longhorn-system get volumes.longhorn.io
+```
+
+`md127` on `kube5` is **not** a Longhorn disk either. It is the NAS array and
+the intended Longhorn backup target; see [kube5-nas.md](kube5-nas.md).
 
 ## 3. Restore the Secrets
 
@@ -354,7 +406,7 @@ kubectl top nodes
 
 Expected:
 
-- 5 nodes `Ready` (one tainted server + four Pi agents)
+- 6 nodes `Ready` (one tainted server, four Pi 4 agents, one CM4 NAS node)
 - all pods `Running`/`Completed`
 - every PVC `Bound`
 - Traefik Service `EXTERNAL-IP=192.168.0.201`
@@ -395,3 +447,11 @@ from step 3.
   them as agents with `install-agent.sh`. They will register as new nodes. Do not
   wipe their Longhorn disks blindly: existing replicas re-register from
   `/var/lib/longhorn` if the disk data is intact.
+- `kube5` is a NAS node, not a Longhorn storage node. Do not re-enable
+  scheduling on its node or its `usb-boot` disk, and do not add `md127` to
+  Longhorn. The full build and recovery record is [kube5-nas.md](kube5-nas.md).
+- `md127` on `kube5` is a 2022 five-disk RAID5 with an ext4 filesystem and a
+  stale role-0 member. Keep the first inspection read-only
+  (`--assemble --readonly`, `mount -o ro,noload`) and read the consistency
+  caveat in [kube5-nas.md](kube5-nas.md#the-consistency-caveat) before trusting
+  its bytes.

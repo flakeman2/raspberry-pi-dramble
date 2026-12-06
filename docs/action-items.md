@@ -324,6 +324,13 @@ backup target" as **mandatory** before a hop, on the grounds that Longhorn
 cannot be downgraded. That instruction is unchanged by this decision — if a
 B-series upgrade ever happens, revisit it rather than skipping it silently.
 
+**Update 2026-12-06:** `kube5` now provides the storage for that target — a
+five-drive RAID5 (`md127`, ~14.6 TiB) that will be exported over NFS and used
+as `nfs://kube5/...`. It is not configured yet; the array is still rebuilding.
+The original decision stands until the array has passed `fsck` and a
+verify-vs-source copy, and an offsite copy remains required for anything
+irreplaceable. See [kube5-nas.md](kube5-nas.md).
+
 ### 11. Pod disruption budgets and NetworkPolicies
 
 - **First-party PDBs added 2026-11-22.** Eight were added in that pass, joining
@@ -356,7 +363,11 @@ B-series upgrade ever happens, revisit it rather than skipping it silently.
   it still stops the API. HA would need three servers and embedded etcd —
   deliberately not done; see item 17 and the runbook for why.
 - Longhorn runs 3 replicas across 4 nodes; losing two nodes can take a volume
-  offline.
+  offline. `kube5` deliberately holds no replicas, so it does not change that
+  arithmetic: it is a NAS and backup-target node, not storage capacity.
+- `kube5` itself is a single point of failure for the NAS and backup target.
+  The RAID5 tolerates one drive; it does not tolerate a lost carrier, PSU or
+  site. Keep an offsite copy of critical data.
 
 ### 13. Monitoring gaps
 
@@ -373,6 +384,12 @@ B-series upgrade ever happens, revisit it rather than skipping it silently.
   CronJob failure. **Certificate expiry is deliberately deferred**: Traefik's
   ACME certificate lives in a file on its PVC, so there is no cert-manager
   expiration metric to alert on.
+- **kube5 drive health is not yet in Prometheus.** The rebuild monitor
+  (`md127-rebuild-monitor`) warns on stalls and ≥45 °C to
+  `/var/log/md127-rebuild-monitor.log`, and `scripts/kube5-drive-health.sh`
+  prints SMART/md state on demand. A future node-exporter textfile collector or
+  a smartctl exporter should alert on md degradation, reallocated sectors and
+  drive temperature. See [kube5-nas.md](kube5-nas.md#monitoring).
 
 ### 14. ~~Cleanup~~ — verified done 2026-11-22
 
@@ -443,6 +460,14 @@ drives `eth0`, so nothing legitimate needs it. Verified afterwards:
 `enabled=disabled active=inactive procs=0`, default route and DNS intact,
 cluster 4/4 `Ready`, Prometheus **24 up / 0 down**.
 
+**2026-12-06:** the image also ships `ModemManager` enabled and running, with
+no WWAN hardware on any node. It was stopped, disabled and **masked** (the mask
+also blocks its D-Bus activation file) on `kube1`–`kube5`:
+`systemctl disable --now ModemManager.service && sudo systemctl mask
+ModemManager.service`. Verified `masked`/`inactive`/no process, default routes
+intact, cluster 6/6 `Ready`. `dflake-nettop` has not been checked (password-only
+SSH).
+
 kube1 went **last** on purpose: at the time it was the only server, so its
 reboot took the API down with it (single-server topology — see item 12; it has
 been an agent since 2026-11-21). SSH returned after 110 s
@@ -493,3 +518,34 @@ Afterwards, update [hardware.md](hardware.md) — at the time it still recorded
 Wi-Fi as present-but-down, Bluetooth as not disabled, and no overclock. That
 update was completed: it now records radios disabled at firmware level and
 `arm_freq=2000` restored, and the health baseline was re-measured.
+
+### 18. kube5: add the NAS node — joined 2026-12-06, array recovering
+
+`kube5` is a Raspberry Pi CM4 (8 GB) carrier with five direct-connected 4 TB
+Toshiba N300 drives, added as the sixth cluster node and intended as the NAS and
+Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
+
+- **Hardware:** the intended trayless backplane was rejected after CRC errors
+  and drive-death reports; the drives are cabled straight to a JMB585 SATA
+  controller. All five negotiate 6.0 Gbps, passed SMART with zero reallocated,
+  pending or CRC errors, and sustained 85.6–85.9 MB/s each (~428 MB/s
+  aggregate) in a five-way 50 s `O_DIRECT` soak. A 32-bit DMA overlay
+  (`dtoverlay=pcie-32bit-dma`) is required for the controller on this kernel.
+- **Cluster:** joined with `install-agent.sh` at k3s `v1.36.6+k3s1`; all six
+  nodes `Ready`. Longhorn scheduling is disabled on both the node and its
+  auto-created `/var/lib/longhorn` disk on the USB boot flash, and the disk is
+  tagged `usb-boot` — **0 replicas** on kube5, five volumes healthy.
+- **Array:** `md127` is a 2022 RAID5 (`rpi-nas:0`, ext4, 336 GB used). It was
+  first assembled **read-only** from the four newest members, mounted
+  `ro,noload`, and traversed with zero read errors. The chosen path was a
+  read-write full recovery: add role 2 (`--add`, not `--re-add`) to rebuild,
+  raising `stripe_cache_size` to 8192 and `group_thread_cnt` to 3. At ~74–77
+  MB/s the ~16 TB rebuild takes ~14 h.
+- **Caveat:** role 0 (`sdb1`) is at event 7648 vs the array's 7757, so chunks
+  written in that window may be stale without a read error. The rebuild makes
+  the array redundant again but does **not** repair those blocks.
+- **Monitoring:** `md127-rebuild-monitor.service` logs progress every 5 minutes
+  and warns on stalls or ≥45 °C.
+- **Still open:** finish rebuild → full `repair` → `fsck -f` → mount RW →
+  `/srv/nas` NFS export → Longhorn `BackupTarget` + recurring snapshot/backup
+  jobs → persist `ARRAY`/fstab/tunables → add drive-health alerts.

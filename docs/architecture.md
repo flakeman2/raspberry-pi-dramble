@@ -1,13 +1,16 @@
 # Architecture
 
 The cluster is a single-control-plane k3s cluster: one x86_64 server
-(`dflake-nettop`) plus four Raspberry Pi 4 agents. Kubernetes objects converge
-to `dev` through Argo CD; there is no Ansible.
+(`dflake-nettop`) plus four Raspberry Pi 4 agents and one Raspberry Pi CM4 NAS
+node (`kube5`). Kubernetes objects converge to `dev` through Argo CD; there is
+no Ansible.
 
 **Verified against the live cluster: 2026-11-16** after the rebuild, **updated
-2026-11-21** after the control-plane move (snapshot, rebuild history and the
-migration record: [cluster-status.md](cluster-status.md),
-[control-plane-migration-nettop.md](control-plane-migration-nettop.md)).
+2026-11-21** after the control-plane move, and **updated 2026-12-06** when
+`kube5` joined (snapshot, rebuild history and the migration record:
+[cluster-status.md](cluster-status.md),
+[control-plane-migration-nettop.md](control-plane-migration-nettop.md),
+[kube5-nas.md](kube5-nas.md)).
 
 ```
                            LAN 192.168.0.0/24
@@ -33,7 +36,7 @@ migration record: [cluster-status.md](cluster-status.md),
 | | |
 |---|---|
 | Server | `dflake-nettop` (192.168.0.44, x86_64) only — **tainted** `node-role.kubernetes.io/control-plane=true:NoSchedule` |
-| Agents | `kube1`–`kube4` (192.168.0.61–.64, Raspberry Pi 4) |
+| Agents | `kube1`–`kube4` (192.168.0.61–.64, Raspberry Pi 4), `kube5` (192.168.0.65, CM4 NAS node) |
 | Datastore | embedded SQLite/kine at `/var/lib/rancher/k3s/server/db/state.db`, restored from kube1 on 2026-11-21 |
 | k3s version | `v1.36.6+k3s1` |
 | Server flags | `--disable servicelb --disable local-storage --disable traefik` |
@@ -142,12 +145,22 @@ Longhorn 1.13.0 provides the `longhorn` default StorageClass with 3 replicas.
 | `prometheus-server` | monitoring | 8 GiB | RWO | Prometheus TSDB |
 | `grafana` | monitoring | 10 GiB | RWO | Grafana database |
 
-Each volume has three healthy replicas spread over the four Pi nodes (the
+Each volume has three healthy replicas spread over the four Pi 4 nodes (the
 tainted server holds none). RWX
 (`mysite-content`) is served by Longhorn's share-manager over NFS from inside
 the cluster — and the *node* still needs an NFS client to mount it, which is
 what `nfs-common` provides. Every node runs `open-iscsi`/`iscsid` (explicitly
 enabled) and `nfs-common`.
+
+### kube5 is not a Longhorn storage node
+
+`kube5` runs the k3s agent and Longhorn's instance-manager/CSI components, but
+holds **no replicas**. Its only auto-created Longhorn disk is
+`/var/lib/longhorn` on the 114 GB USB boot flash; that disk and the whole node
+have `allowScheduling: false`, and the disk is tagged `usb-boot`. The
+five-drive RAID5 (`md127`, ~14.6 TiB, ext4) is reserved for NAS data and, once
+trusted, the Longhorn backup target — never replicas. Details and the recovery
+record are in [kube5-nas.md](kube5-nas.md).
 
 ## Monitoring
 

@@ -1,0 +1,18 @@
+[Unit]
+Description=md RAID rebuild monitor (stall and temperature warnings)
+Documentation=file:///usr/local/bin/md127-rebuild-monitor
+After=local-fs.target
+
+[Service]
+Type=simple
+Environment=ARRAY=/dev/md127
+Environment=INTERVAL=300
+Environment=TEMP_LIMIT=45
+ExecStart=/usr/local/bin/md127-rebuild-monitor
+Restart=on-failure
+RestartSec=60
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target
