@@ -291,7 +291,8 @@ Alerts go to ntfy, the same topic Alertmanager uses. Each problem is sent once,
 re-sent only after six hours or when its detail changes, and followed by a
 single "alert cleared" notification when it resolves. The topic URL is read
 from `/etc/md-array-health/ntfy-url` (`root:root 0600`), copied from the
-`alertmanager-ntfy` secret in `monitoring`; the script never logs it.
+`alertmanager-ntfy` secret in `monitoring`; the script never logs it. If the
+topic is ever rotated, update both the secret and this file.
 
 The service starts at boot and keeps watching after the rebuild. That is the
 point: a drive that fails a month later should page, not wait for someone to
