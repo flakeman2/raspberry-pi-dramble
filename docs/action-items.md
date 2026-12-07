@@ -255,7 +255,7 @@ than guessing: both images' `latest` and version tags resolved to the same
 digest as what was already running, so pinning changed nothing content-wise —
 it only stops `latest` from drifting on a node restart.
 
-### 10. Backups — state files done; Longhorn deliberately not backed up
+### 10. Backups — state files done; Longhorn now backed up on kube5
 
 **Decided 2026-11-18.** Two separate things, so they read separately:
 
@@ -264,20 +264,27 @@ token are backed up off kube1 to `dflake-nettop`. Copying `state.db` alone
 would not be enough: SQLite runs in WAL mode, so committed writes can still be
 sitting in `state.db-wal`.
 
-**Longhorn volumes — no off-cluster backup, on purpose.** The `BackupTarget`
-stays unconfigured and no snapshot job runs. What this buys and costs:
+**Longhorn volumes — backed up to kube5, but still not off-cluster.**
+**Superseded in part 2026-12-07:** the `BackupTarget` is now configured against
+kube5's NFS export and daily snapshot/backup jobs run (see the update below).
+The reason the original decision existed still applies, though: kube5 is a
+cluster node, and its array is in the same room as everything else. What this
+buys and costs:
 
 - **Covered:** a single node dying. Longhorn keeps three replicas across
   nodes, so the PVCs keep serving while the cluster rebuilds around them.
-- **Not covered:** cluster-wide loss — all four disks at once, a botched
-  reimage, or anything that destroys the cluster rather than a member of it.
-  That is exactly what happened on 2026-11-14, and it would have taken the
-  PVCs with it.
+- **Covered since 2026-12-07:** a botched reimage or a destroyed cluster
+  datastore. The backupstore lives on kube5's array, outside the Pi 4 SSDs and
+  outside kine, so it survives rebuilding the cluster from git.
+- **Not covered:** the array, the shelf, the power, or the house. A house fire,
+  a PSU that takes all five drives, or a bad `mdadm` command takes the live data
+  and the backups together. Nothing here is offsite.
 
-The exposure is small *today*, because every PVC holds either something
-regenerable or something already in git:
+The exposure was small *before* the target existed, because every PVC held
+either something regenerable or something already in git — which is why the
+target was allowed to wait for kube5:
 
-| PVC | If lost |
+| PVC | If the backup is also lost |
 |---|---|
 | `mysite-content` | byte-identical to `cluster/workloads/mysite/content/` in git |
 | `traefik` (`acme.json`) | Let's Encrypt re-issues |
@@ -324,12 +331,16 @@ backup target" as **mandatory** before a hop, on the grounds that Longhorn
 cannot be downgraded. That instruction is unchanged by this decision — if a
 B-series upgrade ever happens, revisit it rather than skipping it silently.
 
-**Update 2026-12-06:** `kube5` now provides the storage for that target — a
-five-drive RAID5 (`md127`, ~14.6 TiB) that will be exported over NFS and used
-as `nfs://kube5/...`. It is not configured yet; the array is still rebuilding.
-The original decision stands until the array has passed `fsck` and a
-verify-vs-source copy, and an offsite copy remains required for anything
-irreplaceable. See [kube5-nas.md](kube5-nas.md).
+**Update 2026-12-07 — configured.** `kube5`'s five-drive RAID5 (`md127`,
+~14.6 TiB) rebuilt clean 5/5, passed `fsck`, and is mounted at `/srv/nas`. It is
+exported over NFSv4.1, with `/srv/nas/longhorn-backups` bind-mounted so its
+`no_root_squash` export applies. `BackupTarget/default` points at
+`nfs://192.168.0.65:/longhorn-backups`; `snapshot-daily` (02:00, retain 3) and
+`backup-daily` (03:00, retain 7) run against the `default` volume group. Every
+volume was backed up and one was restored and checksum-compared on 2026-12-07.
+The offsite copy is still missing, and a full-surface array `repair` is still
+deferred. See [kube5-nas.md](kube5-nas.md) and
+[`cluster/longhorn/backup/`](../cluster/longhorn/backup/).
 
 ### 11. Pod disruption budgets and NetworkPolicies
 

@@ -1,0 +1,20 @@
+# The cluster's only backup target: the kube5 NAS.
+#
+# The NFS server lives on kube5 at 192.168.0.65 and exports
+# /srv/nas/longhorn-backups as /longhorn-backups over NFSv4.1. The export is a
+# bind mount, which is deliberate: a sub-export that is not a separate
+# filesystem inherits the parent export's root_squash, and Longhorn writes
+# backups as root. See docs/kube5-nas.md.
+#
+# The path is the NFSv4 pseudo-root path, not the server's filesystem path:
+# the client mounts 192.168.0.65:/longhorn-backups.
+apiVersion: longhorn.io/v1beta2
+kind: BackupTarget
+metadata:
+  name: default
+  namespace: longhorn-system
+spec:
+  backupTargetURL: nfs://192.168.0.65:/longhorn-backups
+  # NFSv4.1 with sec=sys needs no credential secret.
+  credentialSecret: ""
+  pollInterval: 5m0s

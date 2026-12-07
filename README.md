@@ -39,7 +39,7 @@ pull requests are no longer opened against it. See
 | Distribution | k3s `v1.36.6+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
 | Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × CM4 NAS node `kube5` + 1 × x86_64 `dflake-nettop` (tainted server) |
 | Storage | Longhorn `1.13.0`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
-| NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), future Longhorn backup target |
+| NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), NFSv4.1 export and Longhorn backup target |
 | Load balancer | MetalLB `0.16.2`, L2 pool `192.168.0.201–192.168.0.250` |
 | Ingress | Traefik `3.7.19` (chart `42.4.1`) at `192.168.0.201` — unchanged by the control-plane move |
 | TLS | Traefik built-in ACME (TLS-ALPN), Let's Encrypt production |
@@ -62,8 +62,10 @@ pull requests are no longer opened against it. See
 > [docs/cluster-status.md](docs/cluster-status.md).
 >
 > **Current work:** all rebuild action items are complete. `kube5` joined on
-> 2026-12-06 as a CM4 NAS node; its five-drive RAID5 is recovering and will
-> become the NAS export and Longhorn backup target
+> 2026-12-06 as a CM4 NAS node; its five-drive RAID5 rebuilt clean 5/5, passed
+> `fsck`, and on 2026-12-07 is mounted, exported over NFSv4.1, and serving as
+> the Longhorn backup target (`BackupTarget/default`, daily snapshot and backup
+> jobs, one verified restore)
 > ([docs/kube5-nas.md](docs/kube5-nas.md)). Argo CD reconciles the
 > cluster from `dev` (root + 16 children), with sealed secrets, Grafana
 > dashboards, NetworkPolicies and PDBs in place. The blog post editor API is
