@@ -339,17 +339,19 @@ The export is NFSv4.1 only. `/etc/nfs.conf` disables 2, 3 and 4.2; there is no
 reason to expose three protocol generations and the 4.2 readdir/flexfile paths
 were never tested here.
 
-`/srv/nas` is the pseudo-root, exported read-only-in-effect by client policy:
+`/srv/nas` is the pseudo-root. The export is limited to the LAN and the pod
+network — `192.168.0.0/24` and `10.42.0.0/16` — because Longhorn's backup pods
+source either a node's LAN address (masqueraded) or a `10.42.x.x` pod address:
 
 ```
-/srv/nas                      *(ro,sync,no_subtree_check,fsid=0,crossmnt,nohide,root_squash)
-/srv/nas/longhorn-backups     *(rw,sync,no_subtree_check,fsid=1,no_root_squash)
+/srv/nas                  192.168.0.0/24(rw,sync,no_subtree_check,fsid=0,crossmnt,nohide) 10.42.0.0/16(rw,sync,no_subtree_check,fsid=0,crossmnt,nohide)
+/srv/nas/longhorn-backups 192.168.0.0/24(rw,sync,no_subtree_check,no_root_squash,fsid=1) 10.42.0.0/16(rw,sync,no_subtree_check,no_root_squash,fsid=1)
 ```
 
-The general share is `root_squash` on purpose: nothing on the LAN needs to write
-to the old home directories as root, and squashing limits the blast radius of a
-compromised client. `longhorn-backups` is the exception because Longhorn's
-backupstore is written by root; `no_root_squash` is scoped to that one path.
+The general share stays `root_squash`: it is a NAS share, not a root workspace,
+and nothing on the LAN needs to write to the old home directories as root.
+`longhorn-backups` is the exception because Longhorn's backupstore is written by
+root; `no_root_squash` is scoped to that one path and nothing under `/srv/nas`.
 
 **The bind mount is the whole trick.** A subdirectory export on the *same*
 filesystem as its parent inherits the parent's export options, so
