@@ -1,0 +1,213 @@
+# RustFS: the S3-compatible object store Agent Substrate keeps actor snapshots
+# in. Adapted from the `substrate` chart's templates/rustfs.yaml at v1.0.0, but
+# deployed by us instead of by the chart (values: `rustfs.enabled=false`).
+#
+# Why: the chart takes the object-store credentials as plaintext Helm values
+# (`rustfs.accessKey` / `rustfs.secretKey`, injected with `value:`), and this
+# repository's rule is that no credential lands in git. Running the Deployment
+# ourselves lets both RustFS and its clients read the keys from the SealedSecret
+# `kagent-rustfs-credentials` — and `objectStorePlugin.extraEnv` in
+# cluster/kagent/values/substrate.yaml hands the same Secret to the control
+# plane, so nothing is ever written into a values file.
+#
+# Images are the chart's own pins, digest included, so the bits are identical to
+# a stock install and multi-arch (arm64) by construction.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rustfs
+  namespace: ate-system
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rustfs-data
+  namespace: ate-system
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      # Upstream asks for 1Gi. Snapshots are per-actor state, and the coach is
+      # one long-lived actor; 5Gi is headroom, not an estimate of need.
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: ate-system
+spec:
+  # The name is load-bearing: values/substrate-atelet.yaml points atelet at
+  # http://rustfs.ate-system.svc:9000.
+  selector:
+    app: rustfs
+  ports:
+  - name: api
+    port: 9000
+    targetPort: 9000
+  - name: console
+    port: 9001
+    targetPort: 9001
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: ate-system
+spec:
+  replicas: 1
+  strategy:
+    # RWO volume: a rolling update would start a second pod that cannot mount.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rustfs
+  template:
+    metadata:
+      labels:
+        app: rustfs
+    spec:
+      serviceAccountName: rustfs
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: rustfs
+        image: rustfs/rustfs:1.0.3@sha256:9ca9559533b537d10482fe923288b676ad08f92a7069d9a17327fbae3cab688b
+        resources:
+          requests:
+            cpu: 50m
+            memory: 256Mi
+          limits:
+            cpu: "1"
+            memory: 1Gi
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 9000
+          name: api
+        - containerPort: 9001
+          name: console
+        env:
+        - name: RUSTFS_ADDRESS
+          value: ":9000"
+        - name: RUSTFS_CONSOLE_ADDRESS
+          value: ":9001"
+        # No ingress route and no LoadBalancer: the console is reachable only
+        # through `kubectl port-forward`, which is also why the credentials
+        # below are worth sealing rather than leaving at rustfsadmin.
+        - name: RUSTFS_CONSOLE_ENABLE
+          value: "true"
+        - name: RUSTFS_VOLUMES
+          value: "/data"
+        - name: RUSTFS_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: kagent-rustfs-credentials
+              key: AWS_ACCESS_KEY_ID
+        - name: RUSTFS_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: kagent-rustfs-credentials
+              key: AWS_SECRET_ACCESS_KEY
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: rustfs-data
+---
+# The chart creates this Job alongside RustFS; with rustfs.enabled=false it does
+# not, so the bucket is created here. Idempotent: head-bucket succeeds on re-run.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-bucket-init
+  namespace: ate-system
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: rustfs
+      containers:
+      - name: create-bucket
+        image: amazon/aws-cli:2.38.5@sha256:c8156a0e74e13929a42d7e60f0d4e14e7d28d980cd21822505d4bff80e5460c1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: kagent-rustfs-credentials
+              key: AWS_ACCESS_KEY_ID
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: kagent-rustfs-credentials
+              key: AWS_SECRET_ACCESS_KEY
+        - name: AWS_REGION
+          value: us-east-1
+        - name: AWS_ENDPOINT_URL
+          value: http://rustfs.ate-system.svc:9000
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          for i in $(seq 1 60); do
+            if aws s3api head-bucket --bucket ate-snapshots 2>/dev/null; then
+              echo "bucket ate-snapshots already exists"
+              exit 0
+            fi
+            if aws s3api create-bucket --bucket ate-snapshots 2>/dev/null; then
+              echo "bucket ate-snapshots created"
+              exit 0
+            fi
+            echo "waiting for rustfs to become available... ($i/60)"
+            sleep 2
+          done
+          echo "timed out waiting for rustfs"
+          exit 1
+---
+# Same allow-list as upstream: only the Substrate API server, the node agents
+# and the bucket-init Job may reach the object store. k3s's embedded kube-router
+# enforces these (docs/rebuild-writeup.md §7), so this is real isolation, not
+# documentation. Deliberately no probes on the Deployment above: a kubelet probe
+# sources from the node IP (192.168.0.44, .61–.65), which this allow-list does
+# not admit, and upstream ships no probes either. Add the node IPs here before
+# adding any probe.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rustfs
+  namespace: ate-system
+spec:
+  podSelector:
+    matchLabels:
+      app: rustfs
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - ate-api-server
+          - atelet
+    - podSelector:
+        matchLabels:
+          batch.kubernetes.io/job-name: rustfs-bucket-init
+    ports:
+    - protocol: TCP
+      port: api

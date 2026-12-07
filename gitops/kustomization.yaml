@@ -1,13 +1,17 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# The root app-of-apps renders exactly the AppProject and the sixteen child
+# The root app-of-apps renders the AppProjects and the sixteen child
 # Applications. Bootstrap files (namespace, Argo CD values, ingress routes and
 # root-app.yaml itself) are deliberately excluded: Argo CD must not reconcile
 # the manifest that installs it, and bootstrap/ingressroute.yaml needs Traefik
 # CRDs that only exist after the traefik-config Application has synced.
 resources:
   - projects/default.yaml
+  # The kagent project is inert on its own: it only permits sources and
+  # destinations. Its Applications stay unregistered until Kubernetes 1.37 —
+  # see the commented block at the bottom of this file and docs/kagent.md.
+  - projects/kagent.yaml
 
   # Addons. Sync waves in each file order them: -5 controllers/storage/metallb,
   # 0 charts/controllers, 1 the Traefik CRs that consume them.
@@ -32,3 +36,17 @@ resources:
   # (first-party workloads); it constrains both.
   - policies/networkpolicies/application.yaml
   - policies/poddisruptionbudgets/application.yaml
+
+  # kagent 1.0 + Agent Substrate — DISABLED until the cluster is on 1.37.
+  # Substrate's pods project `podCertificate` and `clusterTrustBundle` volumes,
+  # which the 1.36 API server rejects, so syncing these now would only produce
+  # failures. After the hop in docs/upgrade.md,
+  # uncomment all eight and follow docs/kagent.md in wave order.
+  # - addons/kagent/00-crds.yaml
+  # - addons/kagent/01-prereqs.yaml
+  # - addons/kagent/02-podcert.yaml
+  # - addons/kagent/03-postgres.yaml
+  # - addons/kagent/04-atelet.yaml
+  # - addons/kagent/05-substrate.yaml
+  # - addons/kagent/06-kagent.yaml
+  # - addons/kagent/07-coach.yaml

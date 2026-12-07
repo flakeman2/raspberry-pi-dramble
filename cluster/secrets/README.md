@@ -12,6 +12,9 @@ sealed/
   dyn-dns-credentials.yaml    default/dyn-dns-credentials     → password-devinflake.com, password-flakeman2.com
   alertmanager-ntfy.yaml      monitoring/alertmanager-ntfy    → url
   blog-cms-api.yaml           blog-cms/blog-cms-api           → CMS API configuration
+  # Staged for kagent 1.0 (docs/kagent.md); created by scripts/setup-kagent-secrets.sh:
+  kagent-openrouter.yaml      kagent/kagent-openrouter        → OPENROUTER_API_KEY
+  kagent-rustfs-credentials.yaml ate-system/kagent-rustfs-credentials → AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 ```
 
 The **namespace, name and key names are plaintext** in a SealedSecret; only the

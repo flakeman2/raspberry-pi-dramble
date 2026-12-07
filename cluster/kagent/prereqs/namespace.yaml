@@ -1,0 +1,42 @@
+# Namespaces for kagent 1.0 + Agent Substrate, and for the coach workload.
+#
+# These are applied by the `kagent-prereqs` Application, which also installs the
+# bundled PostgreSQL. Nothing here is synced before the cluster reaches
+# Kubernetes 1.37 — see docs/kagent.md.
+#
+# `ate.dev/api-access=true` on `kagent` is required, not decorative: Agent
+# Substrate's own NetworkPolicies only allow the ate-api-server to talk to pods
+# in namespaces carrying it (substrate chart, templates/ate-system-networkpolicies.yaml).
+# The kagent controller is an API client, so without the label every Substrate
+# call it makes is dropped. `kagent install` patches the same label on.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kagent
+  labels:
+    app.kubernetes.io/part-of: kagent
+    ate.dev/api-access: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ate-system
+  labels:
+    app.kubernetes.io/part-of: agent-substrate
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: podcertificate-controller-system
+  labels:
+    app.kubernetes.io/part-of: agent-substrate
+---
+# The coach is an ordinary workload, not a Substrate API client: it talks to the
+# kagent controller's A2A endpoint and to PostgreSQL, so it deliberately does NOT
+# carry ate.dev/api-access. Agents themselves run in `kagent`.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: coach
+  labels:
+    app.kubernetes.io/part-of: kagent-coach

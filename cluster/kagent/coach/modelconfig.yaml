@@ -1,0 +1,16 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: coach-model
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: z-ai/glm-5.3-flash
+  apiKeySecret: kagent-openrouter
+  apiKeySecretKey: OPENROUTER_API_KEY
+  openAI:
+    baseUrl: https://openrouter.ai/api/v1
+    timeout: 120
+  defaultHeaders:
+    X-Title: kagent-coach
+  stream: true

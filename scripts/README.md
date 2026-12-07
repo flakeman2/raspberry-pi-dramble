@@ -14,6 +14,14 @@
 | `md-array-health.service` | `kube5` | systemd unit for the monitor above (`ARRAY=/dev/md127`, 5-minute checks) |
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
+| `setup-kagent-identity.sh` | workstation (needs `kubectl-ate`) | One-time Agent Substrate CA/JWT pools, `actor-id-ca-certs` and `ate-api-authentication`; must run before any Substrate release |
+| `setup-kagent-secrets.sh` | workstation | Build the OpenRouter and RustFS SealedSecrets without printing or committing plaintext |
+| `setup-kagent-database.sh` | workstation | Create the kagent/Substrate roles and schemas plus the coach login and database, over the DB pod's local socket |
+| `render-kagent-charts.sh` | workstation or CI | Render the kagent/Substrate charts exactly as `gitops/addons/kagent/` declares them, into `rendered/` |
+
+The four kagent scripts are staged for kagent 1.0 and only become useful after
+the Kubernetes 1.37 hop — see [../docs/kagent.md](../docs/kagent.md) for the
+order they run in.
 
 Exit codes for `check-updates.sh`: `0` current, `1` updates available **or one
 blocked by a compatibility constraint**, `2` a check could not run —
