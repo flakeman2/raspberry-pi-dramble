@@ -13,7 +13,15 @@
 | `md-array-health.sh` | `kube5` (systemd) | Watch md arrays: rebuild/resync/reshape/check progress, stalls, degraded or faulty members, SMART health, sector errors, temperature; push deduplicated ntfy alerts and a resolved notice when a condition clears |
 | `md-array-health.service` | `kube5` | systemd unit for the monitor above (`ARRAY=/dev/md127`, 5-minute checks) |
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
+| `verify-nas-backup.py` | workstation (SSH to `kube5`) | Build the same-size/same-mtime oracle between the kube5 NAS and a read-only reference backup, then optionally compare with `rsync -n -c`; exits nonzero on content mismatches |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
+
+`verify-nas-backup.py` treats same-size, same-mtime files as an oracle: the
+reference was copied with `rsync -a`, so a file unchanged since then keeps the
+same size and mtime, and any content difference is corruption rather than a
+later edit. Files edited after the reference are excluded, as are paths with a
+different size. It only reads; the rsync pass is always `-n`. Manifests are
+NUL-delimited, so names with tabs or newlines are not dropped.
 
 Exit codes for `check-updates.sh`: `0` current, `1` updates available **or one
 blocked by a compatibility constraint**, `2` a check could not run —
