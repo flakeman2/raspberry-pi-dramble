@@ -65,7 +65,8 @@ pull requests are no longer opened against it. See
 > 2026-12-06 as a CM4 NAS node; its five-drive RAID5 rebuilt clean 5/5, passed
 > `fsck`, and on 2026-12-07 is mounted, exported over NFSv4.1, and serving as
 > the Longhorn backup target (`BackupTarget/default`, daily snapshot and backup
-> jobs, one verified restore)
+> jobs, one verified restore), and its 2022 user data verified byte-for-byte
+> against a read-only reference (0 mismatches over 350.5 GB)
 > ([docs/kube5-nas.md](docs/kube5-nas.md)). Argo CD reconciles the
 > cluster from `dev` (root + 16 children), with sealed secrets, Grafana
 > dashboards, NetworkPolicies and PDBs in place. The blog post editor API is

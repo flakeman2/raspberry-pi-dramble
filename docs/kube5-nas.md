@@ -298,8 +298,49 @@ in place (`Ubuntu` 244 G, `RetroPie` 52 G, `Ethan_backup` 27 G, `Amazon Music`
 14 G).
 
 The rebuild is a **best-effort** recovery, not a repair: role 0's stale blocks
-are still stale, as explained above. What changed on 2026-12-07 is that the array
-is consistent enough to serve, not that every byte was proven.
+were still stale, as explained above. On 2026-12-07 that made the array
+consistent enough to serve, not proof that every byte was current. The reference
+comparison below closes that question for the user data.
+
+### Verification against the 2022 reference
+
+`md` cannot report a stale block that still reads cleanly, so the recovered data
+was compared against an independent copy. `/dev/sdb2` — the old
+`dflake-nettop` root disk — holds a read-only `/backup` of the same NAS, with
+mtimes intact.
+
+A path is usable as an oracle only when it exists on both sides with the same
+**size and mtime**, which `rsync -a` preserves. A content difference there is
+corruption, not a later edit; anything edited after the copy has a newer mtime
+and is excluded. `scripts/verify-nas-backup.py --run` (PR #110) builds that set
+from NUL-delimited manifests and compares it with `rsync -aHn -c -i`, which
+reads and checksums both sides and writes nothing:
+
+| Set | Files | Bytes |
+|---|---:|---:|
+| must-match (checked) | 607,805 | 350.5 GB |
+| reference-only (post-2022 additions) | 544,028 | 90.1 GB |
+| NAS-only (caches, partial downloads) | 41,754 | 6.1 GB |
+| same size, mtime differs | 4,627 | — |
+| size differs (edited after 2022) | 6,467 | — |
+
+**0 content mismatches** across the 607,805 oracle files — about 98% of the
+NAS user data. `Amazon Music`, `RetroPie` and `Ethan_backup` are byte-identical
+in full, and the 433 filenames that the first, tab-based manifest had dropped
+also matched. The pass read the whole oracle from both sides and held
+`state=clean`, 5/5 members at 24–28 °C, with every drive still reporting SMART
+`PASSED`.
+
+What this proves, and what it does not:
+
+- The recovered data is free of stale chunks under the verified paths. That is
+  the role-0 caveat this check exists to close.
+- The 41,754 NAS-only files and the post-2022 edits have no reference to compare
+  against, so they remain outside the oracle. They are caches, partial
+  downloads and newer home content, not the 2022 archive.
+- Parity is still what was computed from role 0's blocks. Verified data makes a
+  `repair` pointless for correctness; a read-only `check` is the only way to
+  learn where the recomputed parity disagrees.
 
 ### Persistence
 
@@ -473,17 +514,15 @@ the monitor is the paging path for the array itself.
 
 ## Pending
 
-- **Full-surface `repair` on the rebuilt array** — deferred, deliberately. The
-  array is clean 5/5 and `fsck` is clean, but neither proves the parity that was
-  computed from role 0's stale blocks. A `mdadm --action=repair` reads all
-  15.6 TB and rewrites 4 TB of parity: roughly a day at the JMB585's ~75 MB/s,
-  and it recomputes parity *around* the stale data rather than recovering it.
-  The useful recovery, if any, is a `check` in a maintenance window when the NAS
-  is not serving backups, not a scrub during the working week:
+- **Optional full-surface `check` on the rebuilt array** — no longer a data
+  integrity question. The 2026-12-08 reference comparison verified the user
+  data, so `repair` has nothing to recover: it would rewrite parity around
+  proven data. A read-only `check` still reports where the role-0-era chunks
+  and the recomputed parity disagree, which is the only remaining unknown:
 
   ```bash
   sudo mdadm --action=check /dev/md127       # read-only surface scan
-  sudo mdadm --action=repair /dev/md127      # only with a maintenance window
+  sudo mdadm --action=repair /dev/md127      # only if check reports errors
   ```
 
 - **An offsite copy of anything irreplaceable.** The Longhorn target is on the
@@ -491,7 +530,8 @@ the monitor is the paging path for the array itself.
 
 - **Drive temperatures under sustained NAS load.** The idle baselines are in
   [hardware.md](hardware.md); a daily backup is the first long read/write pass,
-  and the 45 °C warning threshold has not yet been exercised at load.
+  and the 45 °C warning threshold has not yet been exercised at load. The
+  2026-12-08 verification read held 24–28 °C over three hours.
 
 - **kube5 drive and array health in Prometheus** (tracked in
   [action-items.md](action-items.md)). The ntfy monitor is the paging path; the

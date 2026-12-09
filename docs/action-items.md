@@ -555,11 +555,17 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
   raising `stripe_cache_size` to 8192 and `group_thread_cnt` to 3. At ~74–77
   MB/s the ~16 TB rebuild takes ~14 h.
 - **Caveat:** role 0 (`sdb1`) is at event 7648 vs the array's 7757, so chunks
-  written in that window may be stale without a read error. The rebuild makes
-  the array redundant again but does **not** repair those blocks.
+  written in that window may be stale without a read error. The rebuild made
+  the array redundant again but did **not** repair those blocks. On 2026-12-08
+  the user data was verified against the read-only `/dev/sdb2` reference:
+  **0 mismatches over 607,805 files / 350.5 GB**, about 98% of the NAS user
+  data, so stale chunks under those paths are ruled out. See
+  [kube5-nas.md](kube5-nas.md#verification-against-the-2022-reference).
 - **Monitoring:** `md-array-health.service` checks every 5 minutes and pushes
   ntfy alerts for stalls, degraded or faulty members, SMART errors and ≥45 °C,
   with a resolved notice when a condition clears.
-- **Still open:** finish rebuild → full `repair` → `fsck -f` → mount RW →
-  `/srv/nas` NFS export → Longhorn `BackupTarget` + recurring snapshot/backup
-  jobs → persist `ARRAY`/fstab/tunables → add drive-health alerts.
+- **Done:** rebuild, `fsck -f`, read-write mount, NFSv4.1 export, the Longhorn
+  `BackupTarget` with daily snapshot/backup jobs and a verified restore, boot
+  persistence, the ntfy monitor, and the reference verification.
+- **Still open:** an optional read-only `check` (parity only), `/srv/nas` drive
+  health in Prometheus, and an offsite copy of anything irreplaceable.
