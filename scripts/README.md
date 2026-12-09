@@ -21,7 +21,9 @@ reference was copied with `rsync -a`, so a file unchanged since then keeps the
 same size and mtime, and any content difference is corruption rather than a
 later edit. Files edited after the reference are excluded, as are paths with a
 different size. It only reads; the rsync pass is always `-n`. Manifests are
-NUL-delimited, so names with tabs or newlines are not dropped.
+NUL-delimited, so names with tabs or newlines are not dropped. `--self-test`
+checks the itemize parser against known rsync output (the direction marker is
+`<` for a remote destination, `>` for a remote source) and runs in CI.
 
 Exit codes for `check-updates.sh`: `0` current, `1` updates available **or one
 blocked by a compatibility constraint**, `2` a check could not run —

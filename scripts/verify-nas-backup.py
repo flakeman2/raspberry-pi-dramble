@@ -24,6 +24,9 @@ Usage:
   scripts/verify-nas-backup.py --reference "$REF/backup" --list /tmp/verify.nul \
       --run --log /tmp/verify.log
 
+  # check the itemize parser without touching any data
+  scripts/verify-nas-backup.py --self-test
+
 The remote side needs passwordless sudo, because `find` and `rsync` must read
 files owned by the NAS share's uid. The tree is never modified.
 
@@ -31,12 +34,14 @@ Exit codes:
   0  the list was built (and, with --run, nothing differed)
   1  --run found content mismatches, or listed files are now missing remotely
   2  the list could not be built, or rsync itself failed
+  3  --self-test failed (only when the script itself is broken)
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -51,10 +56,70 @@ FMT = r"%P\0%s\0%T@\0%y\0"
 FIELDS = 4
 DEFAULT_EXCLUDES = ("longhorn-backups", "lost+found")
 
+# rsync -i emits "YXcstpoguax name": Y is the update direction, X the file
+# type, the rest the changed attributes. Y is "<" when the receiver is the
+# remote side and ">" when it is the local side — with a remote destination
+# (the only direction this script uses) a transfer is always "<". Accepting
+# only ">" silently ignored every mismatch, which is why the direction is
+# matched explicitly here and covered by --self-test.
+ITEMIZE = re.compile(r"^(?P<direction>[<>.])(?P<kind>f)(?P<attrs>.{9}) (?P<name>.+)$")
+
 
 def die(message: str, code: int = 2) -> NoReturn:
     print(f"verify-nas-backup: {message}", file=sys.stderr)
     raise SystemExit(code)
+
+
+def parse_itemize(text: str) -> tuple[list[str], list[str]]:
+    """Return (content mismatches, files missing on the remote)."""
+    mismatches: list[str] = []
+    missing: list[str] = []
+    for line in text.splitlines():
+        match = ITEMIZE.match(line)
+        if not match:
+            continue
+        name = match.group("name")
+        attrs = match.group("attrs")
+        if attrs == "+++++++++":
+            missing.append(name)
+        elif attrs[0] == "c" or attrs[1] == "s":
+            mismatches.append(name)
+    return mismatches, missing
+
+
+def self_test() -> int:
+    """Check the itemize parser against real rsync output shapes.
+
+    The directions come from rsync's own output: a local source to a remote
+    destination marks a transfer "<", a remote source to a local destination
+    marks it ">". Both must be recognised, or --run reports a false clean.
+    """
+    fixtures = [
+        # local -> remote destination (this script's only direction)
+        ("<fc........ Ubuntu/Downloads/stale.iso", "mismatch"),
+        ("<f.s....... Ubuntu/Documents/grew.pdf", "mismatch"),
+        ("<f+++++++++ Ubuntu/Documents/new.txt", "missing"),
+        # remote -> local destination; the opposite marker
+        (">fc........ Ubuntu/Downloads/stale.iso", "mismatch"),
+        (">f+++++++++ Ubuntu/Documents/new.txt", "missing"),
+        # unchanged content: metadata-only or untouched entries
+        (".f..tp.g... .config/settings.conf", None),
+        (".d..t...... .config/", None),
+        ("hf......... Ubuntu/Downloads/hardlink", None),
+        ("*deleting   Ubuntu/Downloads/old.iso", None),
+        ("", None),
+    ]
+    for line, expected in fixtures:
+        mismatches, missing = parse_itemize(line)
+        got = "mismatch" if mismatches else "missing" if missing else None
+        if got != expected:
+            print(
+                f"self-test FAILED: {line!r} -> {got!r}, expected {expected!r}",
+                file=sys.stderr,
+            )
+            return 3
+    print(f"self-test OK ({len(fixtures)} itemize fixtures)")
+    return 0
 
 
 def human(n: int) -> str:
@@ -107,7 +172,9 @@ def main() -> int:
         description="Build a same-size/same-mtime oracle between a reference "
         "backup and a remote NAS, and optionally compare with rsync -n.",
     )
-    ap.add_argument("--reference", required=True, help="read-only reference root (local path)")
+    ap.add_argument(
+        "--reference", help="read-only reference root (local path; required except with --self-test)"
+    )
     ap.add_argument("--remote", default="kube5:/srv/nas", help="remote root as HOST:/path")
     ap.add_argument(
         "--exclude",
@@ -124,7 +191,17 @@ def main() -> int:
     ap.add_argument("--list", default="verify-files.nul", help="where to write the NUL path list")
     ap.add_argument("--run", action="store_true", help="run the read-only rsync checksum pass")
     ap.add_argument("--log", default="verify.log", help="rsync log for --run")
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="check the itemize parser against known rsync output and exit",
+    )
     args = ap.parse_args()
+
+    if args.self_test:
+        return self_test()
+    if not args.reference:
+        die("--reference is required")
 
     ref = Path(args.reference)
     if not ref.is_dir():
@@ -207,16 +284,9 @@ def main() -> int:
     with open(log_path, "wb") as log:
         proc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
 
-    mismatches: list[str] = []
-    missing: list[str] = []
-    text = log_path.read_text(encoding="utf-8", errors="replace")
-    for line in text.splitlines():
-        if len(line) < 12 or line[0] not in ">." or line[1] != "f":
-            continue
-        if line[2:11] == "+++++++++":
-            missing.append(line[12:])
-        elif line[2] == "c" or line[3] == "s":
-            mismatches.append(line[12:])
+    mismatches, missing = parse_itemize(
+        log_path.read_text(encoding="utf-8", errors="replace")
+    )
 
     print(f"\nrsync exit {proc.returncode}")
     print(f"content mismatches: {len(mismatches)}")
