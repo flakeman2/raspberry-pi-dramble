@@ -311,6 +311,14 @@ install.
 `kube5` (CM4, 8 GB) was brought up on 2026-12-05/06 and measured separately:
 ≈1.2 GiB of 7.7 GiB RAM in use with the k3s agent running, 6.7 G of 113 G used
 on the USB boot flash, `get_throttled=0x0`, and drives at 20–28 °C through the
-initial SMART checks and O_DIRECT soak. A settled baseline under NAS load will
-be recorded in [kube5-nas.md](kube5-nas.md) after the RAID5 rebuild and `fsck`
-finish.
+initial SMART checks and O_DIRECT soak.
+
+Post-recovery baseline (2026-12-07, after the five-drive rebuild, `fsck`, the
+2022-journal replay, and the first full set of Longhorn backups — 4.1 GB written
+to the array): SoC **31.6 °C**, `throttled=0x0`, load 0.26 / 1.00 / 1.65
+(1 min / 5 min / 15 min), 1.6 GiB of 7.7 GiB RAM used and 6.0 GiB in page cache,
+6.8 G of 113 G on the boot flash, drives **26–29 °C**. The array sat at 340 G
+used of 15 T. That is still not a sustained-load ceiling — the 45 °C warning
+threshold has not been reached even during the backup write — so temperature
+headroom is inferred, not proven. Full record:
+[kube5-nas.md](kube5-nas.md#monitoring).

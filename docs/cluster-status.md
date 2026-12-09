@@ -12,11 +12,12 @@ exit criteria), [secrets.md](secrets.md).
 
 This is a point-in-time record of what is actually running.
 
-> **Addendum — 2026-12-06.** A sixth node joined: `kube5`
+> **Addendum — 2026-12-06, updated 2026-12-07.** A sixth node joined: `kube5`
 > (`192.168.0.65`), a Raspberry Pi CM4 with five 4 TB drives in a RAID5. It
 > runs the k3s agent but holds **no Longhorn replicas**; its USB boot disk and
-> node have `allowScheduling: false`. The array (`md127`) is a 2022 ext4 volume
-> recovering before it becomes the NAS export and Longhorn backup target. This
+> node have `allowScheduling: false`. The array (`md127`) rebuilt clean 5/5,
+> passed `fsck`, and now serves the NAS export and Longhorn backup target over
+> NFSv4.1. This
 > does not change the historical tables below (captured 2026-11-16/22); the
 > build and recovery record is [kube5-nas.md](kube5-nas.md). Live cluster:
 > **6/6 nodes `Ready`**, five volumes `healthy`, 15 replicas on `kube1`–`kube4`,

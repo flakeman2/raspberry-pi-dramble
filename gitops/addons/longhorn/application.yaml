@@ -16,6 +16,12 @@ spec:
     # fetched so a rebuild never depends on raw.githubusercontent.com being
     # reachable while you are trying to install storage.
     path: cluster/longhorn
+    # The BackupTarget and RecurringJobs live in cluster/longhorn/backup/.
+    # A directory source does not descend into subdirectories unless asked,
+    # and the failure is silent: the manifests render in git, the addon stays
+    # Synced, and no backup target exists.
+    directory:
+      recurse: true
   destination:
     server: https://kubernetes.default.svc
     namespace: longhorn-system
