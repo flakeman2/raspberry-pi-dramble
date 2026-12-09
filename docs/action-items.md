@@ -552,3 +552,26 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
 - **Still open:** finish rebuild → full `repair` → `fsck -f` → mount RW →
   `/srv/nas` NFS export → Longhorn `BackupTarget` + recurring snapshot/backup
   jobs → persist `ARRAY`/fstab/tunables → add drive-health alerts.
+
+### 19. UPS monitoring and automatic cluster shutdown — monitoring done 2026-12-08, full test pending
+
+The APC Back-UPS Pro BR1000MS that protects the whole cluster is now monitored
+by NUT on `dflake-nettop` and shuts the cluster down at low battery. Details:
+[ups.md](ups.md).
+
+- **Done:** NUT server + primary `upsmon` on `dflake-nettop` (`usbhid-ups`,
+  loopback-only `upsd`); low battery redefined to ~10 min / 30 % with
+  `ignorelb` instead of the device's ~2 min / 10 %; agent halt by SSH fan-out
+  (`ups-shutdown-all.sh`), control plane last; `POWERDOWNFLAG` on tmpfs so a
+  normal reboot cannot cut UPS output; ntfy notifications from NUT itself;
+  `nut-exporter` Deployment, scrape job, alerts and the *Dramble / UPS*
+  dashboard.
+- **Measured baseline:** 17 % load (~102 W), ~21 min runtime, battery
+  manufactured 2021-08-03, quick self-test passed.
+- **Still open:** (a) verify the `nT-A3000` BIOS *restore on AC power loss*
+  setting at boot — it cannot be read from the OS; (b) a supervised
+  mains-pull test: `ONBATT` alert, shutdown at `LB`, UPS output cut, mains
+  restored, all six nodes cold-boot, k3s and Longhorn reconcile. Do not run it
+  while `kube5`'s array is rebuilding or Longhorn has degraded volumes.
+- **Watch:** the battery is five years old. If runtime drops below ~15 min at
+  idle, replace it (APCRBC163) rather than lowering the thresholds.

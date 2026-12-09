@@ -241,15 +241,20 @@ page, `/whoami` answering behind `PathPrefix(/whoami)`.
 - MetalLB metrics are scraped by an explicit job (`scheme: https`,
   `insecureSkipVerify`, bearer token, port `9120`) — v0.16 removed the plain
   HTTP endpoint and the annotation-based job cannot reach it (see defect #4).
-- Retention 15 days on the 8 GiB PVC; the four Grafana dashboards are now
+- Retention 15 days on the 8 GiB PVC; the five Grafana dashboards are now
   provisioned from git (`cluster/monitoring/dashboards/*.json` via the
   `grafana-dashboards` Application); its `Prometheus` datasource
   (`http://prometheus-server`, proxy, POST, UID `prometheus`) is codified in
   `cluster/monitoring/grafana-values.yaml`.
+- Since 2026-12-08 a `nut-exporter` job adds a 30th target and the *Dramble /
+  UPS* dashboard reports the APC BR1000MS on `dflake-nettop`. NUT on that host
+  also sends power events to ntfy directly, because Prometheus goes down with
+  the cluster. See [ups.md](ups.md).
 - Alertmanager routes all alerts to an ntfy.sh webhook whose full URL is sealed
   in `cluster/secrets/sealed/alertmanager-ntfy.yaml` and mounted via `url_file`.
-  Five rules cover node NotReady, PVC not Bound, Longhorn degraded/faulted and
-  CronJob failure; certificate-expiry alerts are deferred (Traefik's ACME
+  Five cluster rules cover node NotReady, PVC not Bound, Longhorn
+  degraded/faulted and CronJob failure, alongside a UPS group; certificate-expiry
+  alerts are deferred (Traefik's ACME
   certificate is a file on its PVC, not a Kubernetes Secret).
 
 ### Dynamic DNS caveat

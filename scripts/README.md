@@ -14,6 +14,10 @@
 | `md-array-health.service` | `kube5` | systemd unit for the monitor above (`ARRAY=/dev/md127`, 5-minute checks) |
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
+| `ups/install-nut-server.sh` | `dflake-nettop` (root) | Install and configure NUT for the APC BR1000MS; safe to re-run, refuses to arm `upsmon` while on battery |
+| `ups/ups-check.sh` | `dflake-nettop` | Read-only UPS report and health check, installed as `/usr/local/bin/ups-check` |
+| `ups/ups-shutdown-all.sh` | `dflake-nettop` (root) | `upsmon` `SHUTDOWNCMD`: halt `kube1`–`kube5` over SSH, wait, then halt this host; `--dry-run` proves reachability |
+| `ups/ups-notify.sh` | `dflake-nettop` (`nut`) | NUT event → ntfy + syslog, independent of the cluster |
 
 Exit codes for `check-updates.sh`: `0` current, `1` updates available **or one
 blocked by a compatibility constraint**, `2` a check could not run —

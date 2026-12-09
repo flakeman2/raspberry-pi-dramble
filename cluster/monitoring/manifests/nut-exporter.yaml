@@ -1,0 +1,73 @@
+# Prometheus exporter for the APC Back-UPS Pro BR1000MS on dflake-nettop.
+#
+# It is not a DaemonSet and not a Service: there is exactly one UPS and it is
+# attached to exactly one node, so the pod is pinned there and talks to upsd
+# over loopback (`hostNetwork`), the same way node-exporter is reached by node
+# IP rather than a Service VIP.
+#
+# Recreate, not RollingUpdate: with hostNetwork the replacement pod cannot
+# bind :9199 while the old one still holds it, so a surge pod would deadlock
+# exactly like Traefik's acme.json PVC case.
+#
+# The pod disappears with k3s during an outage, which is acceptable: Prometheus
+# is on kube3 and disappears with it. Real-time power events are delivered by
+# NUT's own NOTIFYCMD on dflake-nettop, not by this exporter.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nut-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: nut-exporter
+    app.kubernetes.io/part-of: dramble
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nut-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nut-exporter
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: dflake-nettop
+      tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: nut-exporter
+        image: druggeri/nut_exporter:3.3.0
+        imagePullPolicy: IfNotPresent
+        args:
+        # An empty vars_enable exports every numeric NUT variable. The list is
+        # deliberately not enumerated: the BR1000MS set is smaller than the
+        # HCL sample's and may change with firmware.
+        - "--nut.server=127.0.0.1"
+        - "--nut.serverport=3493"
+        - "--nut.vars_enable="
+        - "--web.listen-address=:9199"
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65534
+          runAsGroup: 65534
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 5m
+            memory: 16Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
