@@ -13,11 +13,21 @@
 | `md-array-health.sh` | `kube5` (systemd) | Watch md arrays: rebuild/resync/reshape/check progress, stalls, degraded or faulty members, SMART health, sector errors, temperature; push deduplicated ntfy alerts and a resolved notice when a condition clears |
 | `md-array-health.service` | `kube5` | systemd unit for the monitor above (`ARRAY=/dev/md127`, 5-minute checks) |
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
+| `verify-nas-backup.py` | workstation (SSH to `kube5`) | Build the same-size/same-mtime oracle between the kube5 NAS and a read-only reference backup, then optionally compare with `rsync -n -c`; exits nonzero on content mismatches |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
 | `ups/install-nut-server.sh` | `dflake-nettop` (root) | Install and configure NUT for the APC BR1000MS; safe to re-run, refuses to arm `upsmon` while on battery |
 | `ups/ups-check.sh` | `dflake-nettop` | Read-only UPS report and health check, installed as `/usr/local/bin/ups-check` |
 | `ups/ups-shutdown-all.sh` | `dflake-nettop` (root) | `upsmon` `SHUTDOWNCMD`: halt `kube1`–`kube5` over SSH, wait, then halt this host; `--dry-run` proves reachability |
 | `ups/ups-notify.sh` | `dflake-nettop` (`nut`) | NUT event → ntfy + syslog, independent of the cluster |
+
+`verify-nas-backup.py` treats same-size, same-mtime files as an oracle: the
+reference was copied with `rsync -a`, so a file unchanged since then keeps the
+same size and mtime, and any content difference is corruption rather than a
+later edit. Files edited after the reference are excluded, as are paths with a
+different size. It only reads; the rsync pass is always `-n`. Manifests are
+NUL-delimited, so names with tabs or newlines are not dropped. `--self-test`
+checks the itemize parser against known rsync output (the direction marker is
+`<` for a remote destination, `>` for a remote source) and runs in CI.
 
 Exit codes for `check-updates.sh`: `0` current, `1` updates available **or one
 blocked by a compatibility constraint**, `2` a check could not run —
