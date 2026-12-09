@@ -205,7 +205,7 @@ Longhorn has degraded volumes. Check those first.
 
 - The battery was manufactured **2021-08**. A five-year-old pack at 17 % load
   reporting 21 minutes is acceptable but is the first thing to suspect if
-  runtime falls. Replacement part: **APC APCRBC163**.
+  runtime falls. Replacement part: **APC APCRBC160**.
 - The UPS reports its model as *Back-UPS RS 1000MS*; that is the HID string,
   not a different physical unit.
 - The beeper is enabled. Mute it with `upscmd ... beeper.mute` before a test if

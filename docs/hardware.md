@@ -65,7 +65,7 @@ network management card.
 | USB host | `dflake-nettop` (192.168.0.44) |
 | Measured load | 17 % (~102 W) idle, 2026-12-08 |
 | Measured runtime | ~21 min at that load |
-| Battery mfr date | 2021-08-03 (replacement: APCRBC163) |
+| Battery mfr date | 2021-08-03 (replacement: APCRBC160) |
 
 NUT on `dflake-nettop` monitors the UPS and shuts the cluster down at low
 battery; the Pis are halted over SSH, not as NUT clients. Monitoring, shutdown

@@ -161,7 +161,7 @@ serverFiles:
           severity: warning
         annotations:
           summary: "The UPS says its battery needs replacing"
-          description: "The UPS has asserted the replace-battery flag. Order an APCRBC163 and schedule a swap."
+          description: "The UPS has asserted the replace-battery flag. Order an APCRBC160 and schedule a swap."
 
       - alert: UpsLoadHigh
         expr: network_ups_tools_ups_load > 80
