@@ -342,6 +342,46 @@ What this proves, and what it does not:
   `repair` pointless for correctness; a read-only `check` is the only way to
   learn where the recomputed parity disagrees.
 
+### Merging the 2026 reference onto the NAS
+
+The verification above proved the 2022 archive, but the reference disk held
+four more years of the same home: 544,028 files / 90.1 GB existed only there.
+On 2026-12-08 that content was merged onto `/srv/nas`, so the NAS now holds
+everything the disk holds, not just its 2022 state.
+
+The rules were deliberate:
+
+- `rsync -aHu --numeric-ids --rsync-path="sudo rsync"` from the read-only
+  mount; **no `--delete`**, so the 41,754 NAS-only files stay and the NAS is a
+  superset, not a strict mirror.
+- `-u` keeps the 30 files where the NAS itself was newer than the backup —
+  writes that happened after the last copy and before the 2022 crash. The
+  pre-merge manifests were re-checked first: none of the 30 appear in the
+  transfer list.
+- No `--checksum` on the bulk: the 350.5 GB identical set had been proven
+  byte-identical that afternoon, so the size+mtime quick check skips it and
+  only real differences move.
+
+The run created 544,028 files, updated 11,064, and transferred
+93,345,241,254 bytes (93.3 GB) in under an hour, with zero deletions and zero
+errors, plus 100,756 directories, 256 symlinks and 31 special files. The array
+stayed `clean` 5/5 at 26–27 °C — its first sustained write — and `/srv/nas`
+rose from 341 G to 428 G used.
+
+The disk's only other non-system data, the old nettop's own home
+(`/home/dflake`: 2022-era dotfiles, `.bash_history` and SSH keys, 29 files /
+108 KB), was copied to `/srv/nas/nettop-home/dflake/`. The keys are mode 600
+owned by uid 1000, so only uid-1000 NFS clients can read them.
+
+Verified the same evening:
+
+- reference-only files: **0** — the same dry run now reports nothing left to
+  transfer.
+- The oracle grows to 1,162,897 files / 443.8 GB. Outside it remain only the
+  30 deliberately kept NAS-newer files and the 41,783 NAS-only files.
+- Spot `sha256` on both sides matched for `Win10.vdi` (22 GB), three Takeout
+  zips (11/11/10 GB), the updated `.bash_history`, and the nettop SSH key.
+
 ### Persistence
 
 The array was inactive in the old hardware because nothing assembled it at boot.
@@ -527,11 +567,14 @@ the monitor is the paging path for the array itself.
 
 - **An offsite copy of anything irreplaceable.** The Longhorn target is on the
   same array as the NAS data; it is a rollback point, not disaster recovery.
+  The `/dev/sdb2` reference disk now duplicates what `/srv/nas` holds — keep it
+  shelved until an offsite copy exists; it is the only independent second copy.
 
 - **Drive temperatures under sustained NAS load.** The idle baselines are in
-  [hardware.md](hardware.md); a daily backup is the first long read/write pass,
-  and the 45 °C warning threshold has not yet been exercised at load. The
-  2026-12-08 verification read held 24–28 °C over three hours.
+  [hardware.md](hardware.md). The two long passes so far — the three-hour
+  verification read (24–28 °C) and the 93 GB merge write (26–27 °C) — stayed
+  far below the 45 °C warning threshold; a full backup-day write cycle has not
+  been watched yet.
 
 - **kube5 drive and array health in Prometheus** (tracked in
   [action-items.md](action-items.md)). The ntfy monitor is the paging path; the
