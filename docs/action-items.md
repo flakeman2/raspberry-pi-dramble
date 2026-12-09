@@ -569,8 +569,9 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
   persistence, the ntfy monitor, the reference verification, and the merge of
   the reference's 2026 home content — 93 GB, 0 reference-only files remain; see
   [kube5-nas.md](kube5-nas.md#merging-the-2026-reference-onto-the-nas).
-- **Still open:** an optional read-only `check` (parity only), `/srv/nas` drive
-  health in Prometheus, and an offsite copy of anything irreplaceable.
+- **Still open:** the automatic `mdcheck` scrub to finish (cycle 1 began
+  2026-12-09, `mismatch_cnt` 0 so far, full surface ~2026-12-19/20), `/srv/nas`
+  drive health in Prometheus, and an offsite copy of anything irreplaceable.
 
 ### 19. UPS monitoring and automatic cluster shutdown — monitoring done 2026-12-08, full test pending
 

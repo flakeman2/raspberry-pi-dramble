@@ -554,15 +554,22 @@ the monitor is the paging path for the array itself.
 
 ## Pending
 
-- **Optional full-surface `check` on the rebuilt array** — no longer a data
-  integrity question. The 2026-12-08 reference comparison verified the user
-  data, so `repair` has nothing to recover: it would rewrite parity around
-  proven data. A read-only `check` still reports where the role-0-era chunks
-  and the recomputed parity disagree, which is the only remaining unknown:
+- **Full-surface `check` — running on its own, no action needed.** The
+  2026-12-08 reference comparison verified the user data, so `repair` has
+  nothing to recover: it would rewrite parity around proven data. What
+  remained unknown was whether the parity computed from role 0's blocks agrees
+  with that data — and Ubuntu's mdadm package already answers that with its
+  own scrub timers: `mdcheck_start.timer` (first Sunday monthly) registers the
+  cycle, and `mdcheck_continue.timer` works through the surface in daily
+  six-hour bursts at ~72 MB/s. Cycle one registered 2026-12-06, began
+  2026-12-09, and was reporting `mismatch_cnt` 0 from its first sectors; the
+  full surface should be covered around 2026-12-19/20. Only act if the count
+  is nonzero once it completes:
 
   ```bash
-  sudo mdadm --action=check /dev/md127       # read-only surface scan
-  sudo mdadm --action=repair /dev/md127      # only if check reports errors
+  cat /sys/block/md127/md/mismatch_cnt        # 0 is the pass condition
+  sudo mdadm --action=check /dev/md127        # only to force a full pass now
+  sudo mdadm --action=repair /dev/md127       # only on a nonzero count
   ```
 
 - **An offsite copy of anything irreplaceable.** The Longhorn target is on the
