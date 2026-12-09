@@ -574,4 +574,4 @@ by NUT on `dflake-nettop` and shuts the cluster down at low battery. Details:
   restored, all six nodes cold-boot, k3s and Longhorn reconcile. Do not run it
   while `kube5`'s array is rebuilding or Longhorn has degraded volumes.
 - **Watch:** the battery is five years old. If runtime drops below ~15 min at
-  idle, replace it (APCRBC163) rather than lowering the thresholds.
+  idle, replace it (APCRBC160) rather than lowering the thresholds.
