@@ -1,0 +1,238 @@
+# kagent 1.0 + Agent Substrate
+
+**Status (2026-12-06): manifests staged, nothing deployed.** The Applications in
+`gitops/addons/kagent/` are deliberately not registered in
+`gitops/kustomization.yaml`. Everything here was validated by rendering the
+pinned charts with our values and by `kubeconform`, **not** by running it: the
+blocker is Kubernetes 1.37, which is itself blocked on Longhorn 1.13.1 — see
+[upgrade.md](upgrade.md).
+
+This installs kagent `1.0.1` and Agent Substrate `1.0.0` with GitOps, and runs
+the [`kagent-coach`](https://github.com/adamgordonbell/kagent-coach) app on top,
+ported from kagent 0.10.x (`kagent.dev/v1alpha2`, Pulumi) to 1.0
+(`api.kagent.dev/v1alpha3`, plain YAML).
+
+## Why 1.0, and what Substrate adds
+
+kagent 1.0 runs every agent as a Substrate **Actor**: a sandboxed worker that
+can suspend to a snapshot when idle and resume on demand. The 0.10.x line ran
+agents as ordinary Deployments. Substrate is also the reason for the version
+floor — its components authenticate each other with `PodCertificateRequest` and
+`ClusterTrustBundle`, GA at `certificates.k8s.io/v1` in **Kubernetes 1.37**, and
+its pods project those volume sources directly. On 1.36 the API server rejects
+them (`unknown field "podCertificate"`), so there is no partial or degraded way
+to install this early.
+
+kagent itself stays an orchestrator: the model is **OpenRouter**
+(`https://openrouter.ai/api/v1`) through an OpenAI-compatible `ModelConfig`.
+No LLM runs on the cluster, and nothing here uses the Coral Edge TPU — it can
+only execute fully INT8-quantized, Edge-TPU-compiled TFLite CNNs, and kagent has
+no Coral provider.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `cluster/kagent/prereqs/` | Namespaces, RustFS + bucket-init, the four DB connection-string Secrets |
+| `cluster/kagent/postgres/` | The shared PostgreSQL (from kagent's bundled manifest) |
+| `cluster/kagent/sql/` | Role/schema setup scripts; applied by `scripts/setup-kagent-database.sh`, not by Argo CD |
+| `cluster/kagent/values/` | Helm values, one file per chart release |
+| `cluster/kagent/coach/` | The coach: agent resources in `kagent`, workload in `coach` |
+| `gitops/addons/kagent/` | Eight Application manifests, sync waves -4 … 2 |
+| `gitops/projects/kagent.yaml` | A dedicated AppProject (see below) |
+| `scripts/setup-kagent-{identity,secrets,database}.sh` | The three imperative steps Helm cannot do |
+
+### Components and namespaces
+
+| Namespace | Runs |
+|---|---|
+| `kagent` | kagent controller + UI, the shared PostgreSQL, and every Actor/worker |
+| `ate-system` | Substrate API server, router, IdP, `atelet` DaemonSet, RustFS |
+| `podcertificate-controller-system` | The controller signing all identities, and the CA pool Secrets |
+| `coach` | The coach service (MCP tools + webhook) and its morning CronJob |
+
+`ate.dev/api-access=true` on `kagent` is mandatory: Substrate's own
+NetworkPolicies only admit API clients from labelled namespaces. The `coach`
+namespace deliberately lacks it — the coach talks to kagent's A2A endpoint and
+to PostgreSQL, not to the Substrate API.
+
+### A separate AppProject
+
+`gitops/projects/kagent.yaml` exists instead of widening `dramble`, because the
+`substrate-atelet` chart ships a **ResourceQuota** (`atelet-critical-pods`),
+which `dramble` blacklists, and because the charts come from two public OCI
+registries that first-party Applications have no business pulling from. The
+project is registered now (it permits nothing by itself); the Applications are
+not. Its cluster-scoped whitelist was derived by rendering all four charts and
+listing what they actually create — re-derive it after any chart bump.
+
+## Secrets
+
+| Secret | Namespace | Contents | Created by |
+|---|---|---|---|
+| `kagent-openrouter` | `kagent` | `OPENROUTER_API_KEY` | `setup-kagent-secrets.sh` → SealedSecret in git |
+| `kagent-rustfs-credentials` | `ate-system` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | same, keys generated locally |
+| `kagent-postgres-{owner,readwrite}`, `substrate-postgres-{owner,readwrite}` | `kagent`, `ate-system` | Connection strings **with no password** | committed plaintext, correctly |
+| CA/JWT pools, `actor-id-ca-certs` | `podcertificate-controller-system`, `ate-system` | Signing keys | `setup-kagent-identity.sh`, never in git |
+| `coach-db` | `coach` | Certificate-only connection strings | committed plaintext |
+
+The four database Secrets are safe to commit because PostgreSQL only accepts
+`hostssl … cert` logins: identity is the client certificate, not a password.
+RustFS is the reason we run our own Deployment — the upstream chart injects its
+keys with `value:`, so using the chart's RustFS would force credentials into a
+values file in git. With `rustfs.enabled=false`, the control plane gets the same
+keys through `objectStorePlugin.extraEnv` and `atelet` through
+`objectStore.credentialsSecret`, all from the one SealedSecret.
+
+## Storage and capacity
+
+| Claim | Size | Class | Consumer |
+|---|---|---|---|
+| `kagent/kagent-postgresql` | 10 GiB | `longhorn` | kagent + Substrate schemas, coach database |
+| `ate-system/rustfs-data` | 5 GiB | `longhorn` | Actor snapshots |
+
+Both are RWO with `strategy: Recreate`. They replicate to the four Pi storage
+nodes like every other volume; **nothing** goes on kube5's USB boot disk beyond
+what Longhorn already schedules there (it is `usb-boot`-tagged and scheduling is
+disabled), and nothing touches `md127`. Substrate 1.0.0 creates no StatefulSets
+of its own — the six Valkey claims a 0.x install would have added are gone.
+
+CPU/memory: the controller asks for 100m/256Mi, PostgreSQL 250m/256Mi, RustFS
+50m/256Mi, plus the Substrate control plane and one privileged `atelet` per
+agent node. Actors are scheduled by Substrate onto WorkerPools, so they can land
+on any schedulable node; the control plane is tainted `NoSchedule`. **Do not
+install this while kube5's `md127` recovery is running** ([kube5-nas.md](kube5-nas.md))
+— that rebuild already saturates the node, and a suspended/resuming actor would
+compete with it.
+
+## Install (only after the 1.37 hop)
+
+Prerequisites on the workstation: `kubectl`, `helm`, `jq`, `openssl`,
+`kubeseal`, and the `kubectl-ate` plugin from the Substrate v1.0.0 release.
+Confirm the floor first:
+
+```bash
+export KUBECONFIG=~/.kube/config-dramble-k3s
+kubectl get nodes    # all v1.37.3+k3s1
+kubectl api-resources --api-group=certificates.k8s.io
+# must list clustertrustbundles and podcertificaterequests at v1
+```
+
+1. **Identity pools** (before any Substrate release; pods mount these Secrets):
+
+   ```bash
+   ./scripts/setup-kagent-identity.sh
+   ```
+
+2. **The two SealedSecrets**, then commit them. Step 1 already created the
+   namespaces, which matters: the sealed-secrets controller cannot unseal into a
+   namespace that does not exist, and a stuck SealedSecret would fail
+   `scripts/verify-docs.sh` check 6.
+
+   ```bash
+   export OPENROUTER_API_KEY=sk-or-...     # or ~/.kube/kagent/openrouter-api-key, mode 600
+   ./scripts/setup-kagent-secrets.sh
+   git add cluster/secrets/sealed/kagent-*.yaml
+   ```
+
+3. **Register the Applications**: uncomment the eight lines at the bottom of
+   `gitops/kustomization.yaml`, push, and let the root app create them.
+
+4. **Sync in wave order**, reading each diff first — every Application is manual:
+
+   | Wave | Applications | Gate before continuing |
+   |---|---|---|
+   | -4 | `kagent-crds`, `substrate-crds` | `kubectl get crd | grep -E 'kagent.dev|ate.dev'` |
+   | -3 | `kagent-prereqs`, `substrate-podcert` | RustFS and podcert pods Ready; bucket-init Job Complete |
+   | -2 | `kagent-postgres` | `kubectl -n kagent rollout status deploy/kagent-postgresql` |
+   | — | `./scripts/setup-kagent-database.sh` | every login reports `passwordless = t` |
+   | -1 | `substrate-atelet` | `kubectl -n ate-system rollout status ds/atelet` |
+   | 0 | `substrate` | API server and router Ready |
+   | 1 | `kagent` | controller Ready, `kubectl get harness -n kagent` |
+   | 2 | `kagent-coach` | see below |
+
+5. **The coach** needs its image built for arm64 and pushed first; see
+   `cluster/kagent/coach/README.md` and the source changes below.
+
+## The coach image needs source changes
+
+Porting the manifests is not enough. The coach was written against kagent
+0.10.x, and three things it does no longer exist in 1.0. These are changes to
+the **app source** (a fork of `adamgordonbell/kagent-coach`), not to this
+repository, and they are the remaining blocker for actually running it:
+
+| Change | Why | Where |
+|---|---|---|
+| Send `A2A-Version: 1.0` and handle the 1.0 response shapes | 1.0.1 requires the header; the 0.10 client does not send it | `coach/src/coach/a2a.py` |
+| Resolve the session alias to a real Session UUID | 1.0 looks up an **existing** Session and validates `contextId` as a UUID; `athlete` is not one. Alternative: create the Session once and hardcode its UUID in both pod specs | `a2a.py`, or `COACH_SESSION` in `deployment.yaml` / `cronjob-morning-checkin.yaml` |
+| Rewrite the `coach memory` reader | 0.10 queried table `event`; 1.0.1 stores compaction in `session_task_event` with a different key and payload layout | `coach/src/coach/cli.py`, `store.py` |
+
+The A2A **URL** is settled and already in the manifests:
+`http://kagent-controller.kagent:8083/agents/kagent/coach` — 1.0 registers
+`/agents/{namespace}/{name}` on controller port 8083, and the 0.x `/api/a2a/...`
+prefix is gone.
+
+Behaviour changes that **are** handled in this repository: `eventRetentionSize`
+is omitted because v1alpha3 ties it to a separate tail-retention strategy that
+requires `tokenThreshold`; runtime sizing moved to `config.runtimeDefaults`;
+and `config.sessions.idleTtl` is raised from seven days to a year so the single
+long-lived session is not expired out from under the coach.
+
+## Verify
+
+```bash
+kubectl -n argocd get applications | grep -E 'kagent|substrate'
+kubectl get pods -n kagent -n ate-system 2>/dev/null; kubectl get pods -n ate-system
+kubectl get agents,agenttemplates,harnesses,modelconfigs -n kagent
+kubectl -n kagent logs deploy/kagent-controller --tail=50
+kubectl -n coach logs deploy/coach --tail=50
+```
+
+The UI is ClusterIP-only with `auth.mode: insecure`; reach it with
+`kubectl -n kagent port-forward svc/kagent-ui 8080:80` and do not put an
+IngressRoute in front of it without configuring authentication first.
+
+## Network policy
+
+k3s's embedded kube-router **enforces** NetworkPolicy here
+([rebuild-writeup.md](rebuild-writeup.md) §7), so Substrate's nine policies and
+our RustFS allow-list are real isolation, not comments. Two consequences:
+
+- Any probe you add to a pod selected by one of those policies needs the node
+  IPs (`192.168.0.44`, `.61`–.65) in its ingress allow-list, because kubelet
+  probes source from the node. This is why our RustFS has no probes, matching
+  upstream.
+- **Follow-up, not done here:** the four new namespaces have no first-party
+  namespace-wide default-deny policy of the kind described in
+  [rebuild-writeup.md](rebuild-writeup.md) §7. Write them once the install is
+  verified working, and allow `monitoring` if you want Substrate metrics
+  scraped. Shipping untested deny rules with a first install is how you get a
+  system that cannot be debugged.
+
+## Backups and upgrades
+
+- Add `kagent-postgresql` and `rustfs-data` to the Longhorn recurring backup
+  jobs once the kube5 NFS backup target exists ([kube5-nas.md](kube5-nas.md)).
+  The PostgreSQL volume holds every session and the coach's history; RustFS
+  holds the snapshots actors resume from.
+- Upgrading: bump the chart versions in `gitops/addons/kagent/`, re-render each
+  chart with our values, re-derive the AppProject whitelist, and re-vendor
+  `cluster/kagent/sql/00-*.sql` / `01-*.sql` if upstream changed them (their
+  sha256s are in `cluster/kagent/README.md`). Re-running
+  `setup-kagent-database.sh` after an upgrade is safe.
+- Uninstalling: sync-delete in reverse wave order, then remove the CRD
+  Applications. Deleting the CRDs deletes every Agent and Actor. The two PVCs
+  and the Longhorn volumes survive; delete them explicitly if you mean it.
+
+## Known-unverified
+
+Render-validated only, until the cluster is on 1.37:
+
+- The whole Substrate identity flow (pool issuance, `ate-api-authentication`
+  issuer form, mTLS between components).
+- The coach end to end, which also needs the app-source changes above. Its A2A
+  path is source-verified, but no request has been made against a live 1.0
+  controller.
+- gVisor sandboxing on arm64 Pi kernels (`ateworker-gvisor:v1.0.0`). If workers
+  fail to start, the WorkerPool's sandbox class is the first thing to inspect.
+- Resource sizing on 8 GiB nodes under real model traffic.

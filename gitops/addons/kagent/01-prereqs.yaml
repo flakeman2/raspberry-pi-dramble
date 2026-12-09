@@ -1,0 +1,26 @@
+
+# Namespaces (kagent, ate-system, podcertificate-controller-system, coach),
+# the RustFS snapshot store with its bucket-init Job, and the four database
+# connection-string Secrets. Run scripts/setup-kagent-identity.sh BEFORE this:
+# RustFS needs kagent-rustfs-credentials, which the sealed-secrets Application
+# unseals from cluster/secrets/sealed/.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kagent-prereqs
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: kagent
+  source:
+    repoURL: https://github.com/flakeman2/raspberry-pi-dramble.git
+    targetRevision: dev
+    path: cluster/kagent/prereqs
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kagent
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false
+

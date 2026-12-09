@@ -1,0 +1,216 @@
+# The PostgreSQL that `kagent install` would deploy, adapted for GitOps.
+#
+# Source: go/core/pkg/install/bundled_postgres.yaml at kagent v1.0.1. The Helm
+# charts deliberately do NOT ship a database, so this file is the database.
+# Differences from upstream, all deliberate:
+#
+#   * namespace literals instead of ${NAMESPACE} / ${SUBSTRATE_NAMESPACE}
+#   * 500Mi -> 10Gi on the `longhorn` StorageClass, because the kagent schema
+#     holds every session and the coach keeps its own history here
+#   * one extra pg_hba.conf line for the coach's own login (see below)
+#   * `app.kubernetes.io/managed-by: kagent-cli` dropped; Argo CD manages this
+#
+# The image stays upstream's `postgres:18-alpine` (multi-arch, so arm64 is
+# covered). kagent's pgvector-backed long-term memory is off
+# (`config.database.vectorEnabled: false`, the chart default); the coach's
+# memory is ADK compaction, which lives in ordinary tables. If vector memory is
+# ever wanted, swap in a pgvector build of PG18 and enable it.
+#
+# Authentication is certificates only. `hostssl ... cert` is the whole reason
+# this manifest is worth keeping: there is no database password anywhere in the
+# cluster to leak, rotate, or commit. Clients present a PodCertificate signed by
+# the postgres signer; the server certificate comes from the service-dns signer.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kagent-postgresql
+  namespace: kagent
+data:
+  postgresql.conf: |
+    listen_addresses = '*'
+    ssl = on
+    ssl_cert_file = '/run/servicedns.podcert.ate.dev/credential-bundle.pem'
+    ssl_key_file = '/run/servicedns.podcert.ate.dev/credential-bundle.pem'
+    ssl_ca_file = '/run/postgres.podcert.ate.dev/trust-bundle.pem'
+    hba_file = '/etc/postgresql/pg_hba.conf'
+  pg_hba.conf: |
+    local all all trust
+    hostssl all postgres all reject
+    hostssl kagent kagent_owner_user,kagent_readwrite_user,substrate_owner_user,substrate_readwrite_user all cert
+    # The coach's own login. `kagent` is included because ensure_database()
+    # checks pg_database from that database, and `coach memory` reads the
+    # compaction summaries there. No CREATEDB: scripts/setup-kagent-database.sh
+    # creates the coach database in advance.
+    hostssl coach,kagent coach_user all cert
+  reload-tls.sh: |
+    set -eu
+    trap 'exit 0' TERM INT
+
+    CERT=/run/servicedns.podcert.ate.dev/credential-bundle.pem
+    CA=/run/postgres.podcert.ate.dev/trust-bundle.pem
+    reloaded=""
+    while true; do
+      current="$(sha256sum "$CERT" "$CA" /etc/postgresql/pg_hba.conf)"
+      if [ "$current" != "$reloaded" ] \
+        && psql -U "$POSTGRES_USER" -d postgres -Atc 'SELECT pg_reload_conf()' >/dev/null 2>&1; then
+        reloaded="$current"
+      fi
+      sleep 60 &
+      wait $!
+    done
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kagent-postgresql
+  namespace: kagent
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kagent-postgresql
+  namespace: kagent
+  labels: &labels
+    app.kubernetes.io/name: kagent
+    app.kubernetes.io/instance: kagent
+    app.kubernetes.io/component: database
+spec:
+  # Recreate, not RollingUpdate: one writer on one RWO volume. A rolling update
+  # would start a second pod that cannot mount the claim and wedge the rollout.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: *labels
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      securityContext:
+        fsGroup: 70
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+      # A sidecar, not a one-shot init: it reloads the config whenever the
+      # projected certificates rotate, so clients never see a stale server cert.
+      - name: tls-reloader
+        restartPolicy: Always
+        image: postgres:18-alpine
+        securityContext:
+          runAsUser: 70
+        env:
+        - name: POSTGRES_USER
+          value: postgres
+        command: [/bin/sh, /etc/postgresql/reload-tls.sh]
+        volumeMounts:
+        - name: config
+          mountPath: /etc/postgresql
+        - name: servicedns
+          mountPath: /run/servicedns.podcert.ate.dev
+          readOnly: true
+        - name: postgres-ca
+          mountPath: /run/postgres.podcert.ate.dev
+          readOnly: true
+        - name: socket
+          mountPath: /var/run/postgresql
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+      containers:
+      - name: postgresql
+        image: postgres:18-alpine
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: POSTGRES_DB
+          value: kagent
+        - name: POSTGRES_USER
+          value: postgres
+        # Socket-only trust: the network path is cert-only per pg_hba.conf.
+        # setup-kagent-database.sh uses this socket via `kubectl exec`.
+        - name: POSTGRES_HOST_AUTH_METHOD
+          value: trust
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        args: ["-c", "config_file=/etc/postgresql/postgresql.conf"]
+        ports:
+        - name: postgresql
+          containerPort: 5432
+        readinessProbe:
+          exec:
+            command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        livenessProbe:
+          exec:
+            command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+          initialDelaySeconds: 20
+          periodSeconds: 10
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        - name: config
+          mountPath: /etc/postgresql
+        - name: servicedns
+          mountPath: /run/servicedns.podcert.ate.dev
+          readOnly: true
+        - name: postgres-ca
+          mountPath: /run/postgres.podcert.ate.dev
+          readOnly: true
+        - name: socket
+          mountPath: /var/run/postgresql
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: kagent-postgresql
+      - name: config
+        configMap:
+          name: kagent-postgresql
+      - name: servicedns
+        projected:
+          defaultMode: 0600
+          sources:
+          - podCertificate:
+              signerName: servicedns.podcert.ate.dev/identity
+              keyType: ECDSAP256
+              credentialBundlePath: credential-bundle.pem
+      - name: postgres-ca
+        projected:
+          sources:
+          - clusterTrustBundle:
+              signerName: postgres.podcert.ate.dev/identity
+              labelSelector:
+                matchLabels:
+                  podcert.ate.dev/canarying: live
+              path: trust-bundle.pem
+      - name: socket
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kagent-postgresql
+  namespace: kagent
+spec:
+  selector:
+    app.kubernetes.io/name: kagent
+    app.kubernetes.io/instance: kagent
+    app.kubernetes.io/component: database
+  ports:
+  - name: postgresql
+    port: 5432
+    targetPort: postgresql

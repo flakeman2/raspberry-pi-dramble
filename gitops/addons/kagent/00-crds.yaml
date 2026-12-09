@@ -1,0 +1,83 @@
+# kagent 1.0 + Agent Substrate — Argo CD Applications.
+#
+# NOT YET REGISTERED in gitops/kustomization.yaml. Nothing here reaches the
+# cluster until the block at the bottom of that file is uncommented, and that
+# must wait for Kubernetes 1.37 (docs/upgrade.md):
+# Substrate's pods use `podCertificate` / `clusterTrustBundle` volume sources,
+# which 1.36 rejects.
+#
+# Every Application is registered MANUAL, matching how longhorn/metallb were
+# adopted: sync disabled, the diff read line by line, and only then automation.
+# Sync in wave order (or let a sync-all honour the waves):
+#
+#   -4  kagent-crds, substrate-crds      the CRDs
+#   -3  kagent-prereqs, substrate-podcert namespaces, RustFS, DB secrets, cert controller
+#   -2  kagent-postgres                  the database
+#   -1  substrate-atelet                 node agents (DaemonSet; wait for rollout)
+#    0  substrate                        Substrate control/data plane
+#    1  kagent                           controller, UI, default harnesses, WorkerPool
+#    2  kagent-coach                     the coach agent and its workload
+#
+# Before -3:  ./scripts/setup-kagent-identity.sh   (CA/JWT pools, ate-api-authentication)
+#             ./scripts/setup-kagent-secrets.sh    (two SealedSecrets, committed)
+# After  -2:  ./scripts/setup-kagent-database.sh   (roles, schemas, coach database)
+#
+# The two CRD releases need no values; the rest are multi-source, taking their
+# values file from this repository via the `$values` ref. `targetRevision: dev`
+# matches how the other Applications track this repo.
+
+# kagent's own CRDs: Agent, AgentTemplate, Harness, ModelConfig,
+# RemoteMCPServer, SandboxTemplate, EgressPolicy, ModelProviderConfig.
+# Installing them replaces any 0.10.x `kagent.dev` CRDs — kagent 1.0 has no
+# in-place upgrade from 0.10.x, which is fine here (0.10.x was never installed).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kagent-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: kagent
+  source:
+    repoURL: ghcr.io/kagent-dev/kagent/helm
+    chart: kagent-crds
+    targetRevision: 1.0.1
+    helm:
+      releaseName: kagent-crds
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kagent
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false
+    # CRD schemas exceed the last-applied-configuration annotation limit.
+    - ServerSideApply=true
+
+---
+---
+
+# Agent Substrate's CRDs (WorkerPool, SandboxConfig, actor APIs).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: substrate-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: kagent
+  source:
+    repoURL: ghcr.io/kagent-dev/substrate/helm
+    chart: substrate-crds
+    targetRevision: 1.0.0
+    helm:
+      releaseName: substrate-crds
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ate-system
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false
+    # CRD schemas exceed the last-applied-configuration annotation limit.
+    - ServerSideApply=true

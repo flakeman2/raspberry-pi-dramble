@@ -1,0 +1,11 @@
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: coach
+  namespace: kagent
+spec:
+  harnessRef:
+    name: coach
+  template:
+    ref:
+      name: coach

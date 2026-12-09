@@ -15,10 +15,18 @@
 | `kube5-drive-health.sh` | `kube5` (or `KUBE5=kube5` over SSH) | Read-only snapshot: serial→device map, SMART health, temps, error counters, md state, monitor log |
 | `verify-nas-backup.py` | workstation (SSH to `kube5`) | Build the same-size/same-mtime oracle between the kube5 NAS and a read-only reference backup, then optionally compare with `rsync -n -c`; exits nonzero on content mismatches |
 | `direct-io-soak.py` | any node with the drives | Concurrent `O_DIRECT` read soak (page-aligned mmap); prints per-device MB/s |
+| `setup-kagent-identity.sh` | workstation (needs `kubectl-ate`) | One-time Agent Substrate CA/JWT pools, `actor-id-ca-certs` and `ate-api-authentication`; must run before any Substrate release |
+| `setup-kagent-secrets.sh` | workstation | Build the OpenRouter and RustFS SealedSecrets without printing or committing plaintext |
+| `setup-kagent-database.sh` | workstation | Create the kagent/Substrate roles and schemas plus the coach login and database, over the DB pod's local socket |
+| `render-kagent-charts.sh` | workstation or CI | Render the kagent/Substrate charts exactly as `gitops/addons/kagent/` declares them, into `rendered/` |
 | `ups/install-nut-server.sh` | `dflake-nettop` (root) | Install and configure NUT for the APC BR1000MS; safe to re-run, refuses to arm `upsmon` while on battery |
 | `ups/ups-check.sh` | `dflake-nettop` | Read-only UPS report and health check, installed as `/usr/local/bin/ups-check` |
 | `ups/ups-shutdown-all.sh` | `dflake-nettop` (root) | `upsmon` `SHUTDOWNCMD`: halt `kube1`–`kube5` over SSH, wait, then halt this host; `--dry-run` proves reachability |
 | `ups/ups-notify.sh` | `dflake-nettop` (`nut`) | NUT event → ntfy + syslog, independent of the cluster |
+
+The four kagent scripts are staged for kagent 1.0 and only become useful after
+the Kubernetes 1.37 hop — see [../docs/kagent.md](../docs/kagent.md) for the
+order they run in.
 
 `verify-nas-backup.py` treats same-size, same-mtime files as an oracle: the
 reference was copied with `rsync -a`, so a file unchanged since then keeps the

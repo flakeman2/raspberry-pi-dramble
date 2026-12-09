@@ -1,0 +1,30 @@
+
+# Release name is load-bearing: upstream requires `substrate` and
+# `substrate-atelet` exactly. `rustfs.enabled=false` and `atelet.enabled=false`
+# because both are managed separately (see the values file for why).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: substrate
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: kagent
+  sources:
+  - repoURL: ghcr.io/kagent-dev/substrate/helm
+    chart: substrate
+    targetRevision: 1.0.0
+    helm:
+      releaseName: substrate
+      valueFiles:
+      - $values/cluster/kagent/values/substrate.yaml
+  - repoURL: https://github.com/flakeman2/raspberry-pi-dramble.git
+    targetRevision: dev
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ate-system
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false

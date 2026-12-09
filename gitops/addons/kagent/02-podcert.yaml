@@ -1,0 +1,30 @@
+
+# Signs every identity in the system, including the PostgreSQL logins.
+# Values add kagent's controller and the coach as PostgreSQL certificate
+# clients. Nothing starts until the CA pools from setup-kagent-identity.sh exist.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: substrate-podcert
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: kagent
+  sources:
+  - repoURL: ghcr.io/kagent-dev/substrate/helm
+    chart: substrate-podcert
+    targetRevision: 1.0.0
+    helm:
+      releaseName: substrate-podcert
+      valueFiles:
+      - $values/cluster/kagent/values/substrate-podcert.yaml
+  - repoURL: https://github.com/flakeman2/raspberry-pi-dramble.git
+    targetRevision: dev
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: podcertificate-controller-system
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false

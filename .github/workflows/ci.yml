@@ -131,6 +131,16 @@ jobs:
             printf '  %-24s %s resources\n' "$f" "$(grep -c '^kind:' "$f")"
           done
 
+      - name: Render kagent charts (staged for Kubernetes 1.37)
+        run: |
+          set -euo pipefail
+          # The script reads the chart, version, release name and values file
+          # straight out of gitops/addons/kagent/, so CI cannot drift from the
+          # install path even though those Applications are not registered yet.
+          python3 -m pip install --quiet --break-system-packages pyyaml \
+            || python3 -m pip install --quiet pyyaml
+          ./scripts/render-kagent-charts.sh
+
       - name: Render Kustomize
         run: |
           set -euo pipefail
@@ -156,16 +166,43 @@ jobs:
           set -euo pipefail
           # Raw manifests, minus Helm values files (not manifests) and
           # kustomization.yaml (validated by building it above).
+          # cluster/kagent is excluded here and validated separately below:
+          # Substrate's pods use podCertificate/clusterTrustBundle volume
+          # sources, which only exist in the 1.37 schemas.
           mapfile -t RAW < <(find cluster gitops -name '*.yaml' \
+            ! -path 'cluster/kagent/*' \
             ! -name '*-values.yaml' ! -name 'values.yaml' ! -name 'kustomization.yaml' | sort)
           echo "  raw manifests: ${#RAW[@]}"
-          mapfile -t RENDERED < <(find rendered -name '*.yaml' | sort)
+          mapfile -t RENDERED < <(find rendered -name '*.yaml' ! -name 'kagent-*' | sort)
           kubeconform -strict -summary \
             -kubernetes-version "${K8S_SCHEMA_VERSION}" \
             -ignore-missing-schemas \
             -schema-location default \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "${RAW[@]}" "${RENDERED[@]}"
+
+      - name: kubeconform (kagent, against the 1.37 schemas it targets)
+        run: |
+          set -euo pipefail
+          # kagent 1.0 + Agent Substrate can only be installed on Kubernetes
+          # 1.37 (docs/kagent.md), so its manifests are validated against the
+          # 1.37 schemas rather than the older family used above — otherwise
+          # `podCertificate` and `clusterTrustBundle` volume sources fail as
+          # unknown fields. The kagent CRDs themselves are vendored as JSON
+          # schemas in cluster/kagent/schemas/ so the coach's Agent,
+          # AgentTemplate, Harness, ModelConfig and RemoteMCPServer are really
+          # validated, not skipped by -ignore-missing-schemas. Note kubeconform
+          # lowercases {{.ResourceKind}} in these paths, hence the filenames.
+          mapfile -t KAGENT < <(find cluster/kagent -name '*.yaml' \
+            ! -path 'cluster/kagent/values/*' | sort)
+          mapfile -t KAGENT_RENDERED < <(find rendered -name 'kagent-*.yaml' | sort)
+          kubeconform -strict -summary \
+            -kubernetes-version "1.37.0" \
+            -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            -schema-location 'cluster/kagent/schemas/{{.Group}}_{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            "${KAGENT[@]}" "${KAGENT_RENDERED[@]}"
 
   secrets:
     name: Secrets

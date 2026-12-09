@@ -1,0 +1,73 @@
+# Values for the `substrate` Helm release (chart oci://ghcr.io/kagent-dev/substrate/helm/substrate, 1.0.0).
+# Release name must be exactly `substrate`; the atelet release must be
+# `substrate-atelet`. Both are pinned in the Argo Applications.
+#
+# This chart requires the certificates.k8s.io/v1 PodCertificateRequest and
+# ClusterTrustBundle APIs — Kubernetes 1.37+. Syncing it on 1.36 fails.
+#
+# Identity pools (service-dns / postgres / pod-identity / actor-id / egress-mitm)
+# and the ate-api-authentication ConfigMap are created once by
+# scripts/setup-kagent-identity.sh. No chart creates them, and pods that mount
+# the pool Secrets sit in ContainerCreating until they exist.
+
+# atelet ships separately (substrate-atelet release), per upstream's own
+# deprecation note: one release cannot upgrade the API server and the node
+# agents together within the version-skew policy.
+atelet:
+  enabled: false
+
+rustfs:
+  # We run RustFS ourselves (cluster/kagent/rustfs/rustfs.yaml) so its keys come
+  # from a SealedSecret instead of plaintext Helm values.
+  enabled: false
+
+ateApi:
+  # With rustfs.enabled=false this is mandatory unless every template sets its
+  # own location. gs:// is what the chart itself uses for the S3 backend.
+  snapshotLocation: gs://ate-snapshots/
+  authorization:
+    bootstrapOwners:
+    - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+    - system:serviceaccount:ate-system:ate-client
+
+atenetRouter:
+  ingressAllowedSPIFFEIDs:
+  - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+
+credentialProvider:
+  namespacePolicies:
+  - allowedNamespaces:
+    - kagent
+    atespace: kagent
+
+postgres:
+  clientCertificates:
+    enabled: true
+
+# With the bundled RustFS disabled, the chart emits only ATE_STORAGE_BACKEND
+# for the object-store plugins; everything else has to be supplied here. The
+# keys come from the same SealedSecret RustFS itself uses, so the object-store
+# credential appears nowhere in this repository.
+objectStorePlugin:
+  extraEnv:
+  - name: AWS_REGION
+    value: us-east-1
+  - name: AWS_ENDPOINT_URL
+    value: http://rustfs.ate-system.svc:9000
+  - name: AWS_S3_USE_PATH_STYLE
+    value: "true"
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef:
+        name: kagent-rustfs-credentials
+        key: AWS_ACCESS_KEY_ID
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef:
+        name: kagent-rustfs-credentials
+        key: AWS_SECRET_ACCESS_KEY
+
+# Must match the substrate-atelet release's preview list exactly.
+preview:
+- PerTemplateSnapshotLocation
+- GoldenEgressPolicy

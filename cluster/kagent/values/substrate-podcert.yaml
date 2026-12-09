@@ -1,0 +1,19 @@
+# Values for the `substrate-podcert` Helm release (chart
+# oci://ghcr.io/kagent-dev/substrate/helm/substrate-podcert, 1.0.0).
+#
+# The controller signs the certificates every component presents: service DNS,
+# pod identity, and PostgreSQL logins. It needs the CA pool Secrets from
+# scripts/setup-kagent-identity.sh before it will start.
+#
+# The Substrate API server itself is covered by the chart's own
+# postgresClientNamespace / postgresClientServiceAccount defaults
+# (ate-system / ate-api-server). This list is ADDITIVE on top of that, so
+# listing only our extra clients does not drop Substrate's own certificates.
+postgresClients:
+# kagent's controller runs migrations as the owner and serves queries as the
+# read/write login; both come from kagent install's dry-run export.
+- kagent/kagent-controller=kagent_owner_user
+- kagent/kagent-controller=kagent_readwrite_user
+# The coach's Deployment and its morning CronJob both run as ServiceAccount
+# `coach` in namespace `coach`, and both open the database.
+- coach/coach=coach_user
