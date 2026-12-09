@@ -34,12 +34,13 @@ blocked by a compatibility constraint**, `2` a check could not run —
 deliberately distinct, so *"we could not tell"* never reads as *"nothing to do"*.
 
 A `blocked` row means a newer version exists but something installed rules it
-out. k3s is the live example: `1.37.2` is on the stable channel, but
+out. k3s is the live example: `1.37.3` is on the stable channel, but
 `docs/upgrade.md` §B2 records that Longhorn `1.13.x` is only tested on
 Kubernetes `1.33–1.36`, so taking it now would put the storage layer outside
 its supported range. The range is **parsed from that table** rather than
 hardcoded, so the check corrects itself when Longhorn is upgraded — see
-`max_k8s_for_longhorn`.
+`max_k8s_for_longhorn`. The planned hop, including which edit lifts the block,
+is in [../docs/upgrade.md](../docs/upgrade.md#next-hop-kubernetes-137-planned).
 
 Several components can constrain Kubernetes at once, and the **strictest
 ceiling wins**: today Longhorn caps at `1.36` while Argo CD allows `1.37`, so

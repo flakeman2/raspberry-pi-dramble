@@ -22,6 +22,12 @@ This page covers every component, the order, the gates between steps, and the
 choice between upgrading in place and rebuilding. Argo CD adoption is sequenced
 after this work; see [gitops.md](gitops.md).
 
+The rebuild below is history. The **next** hop — k3s `v1.37.3+k3s1`, needed for
+kagent 1.0's Agent Substrate — is planned in
+[Next hop: Kubernetes 1.37](#next-hop-kubernetes-137-planned) at the bottom of
+this page. It is **blocked on Longhorn 1.13.1**, which had not been released as
+of 2026-12-06; no version pin moves until it is.
+
 ## Target versions
 
 | Component | Live | Target | Constraint |
@@ -334,3 +340,185 @@ change. This alone can force a reimage, which is another argument for Path A.
 3. Re-run the verification steps and compare against the current snapshot in
    [cluster-status.md](cluster-status.md).
 4. Then start the Argo CD rollout in [gitops.md](gitops.md), phase 1.
+
+## Next hop: Kubernetes 1.37 (planned)
+
+**Status (2026-12-06): blocked on Longhorn 1.13.1. Nothing below has been
+applied, and no pin in `scripts/` has moved.** This is one minor hop on a
+healthy cluster, not another rebuild — Path B's discipline, with the version
+table replaced by the two rows that matter.
+
+### Why 1.37
+
+kagent 1.0 runs its agents on **Agent Substrate**, whose charts project
+`podCertificate` and `clusterTrustBundle` volume sources and create
+`PodCertificateRequest` / `ClusterTrustBundle` objects. Those are the
+`certificates.k8s.io/v1` APIs, GA in **Kubernetes 1.37**; kagent's own install
+precondition is 1.37+. On 1.36 the API server rejects the pod spec outright
+(`unknown field "podCertificate"`), so this is a hard floor, not a preference —
+there is no way to run Substrate 1.0.0 on the current `v1.36.6+k3s1`.
+
+### Target versions for this hop
+
+| Component | Live (2026-12-06) | Target | Constraint |
+|---|---|---|---|
+| k3s / Kubernetes | `v1.36.6+k3s1` | `v1.37.3+k3s1` | `v1.37.3+k3s1` is the stable channel, published 2026-12-02 (1.37.0 on 2026-09-14). One minor only — never skip |
+| Longhorn | `1.13.0` | `1.13.1` | **The blocker.** 1.13.0 is tested on `>=1.34 <1.37`; 1.13.1 also carries the fix for volumes multi-attaching after a node dies on Kubernetes 1.37 (shipped in 1.12.2 for the older line) |
+| Argo CD | `3.6.1` | unchanged | Tested against Kubernetes 1.34–1.37, so 1.37 is the top of its range — after this hop **Argo CD becomes the binding ceiling** in `scripts/check-updates.sh`, and 1.38 waits on an Argo CD bump |
+| MetalLB, Traefik, Prometheus, Grafana | as installed | unchanged | Traefik is the chart we install, not k3s's bundled one (disabled), so k3s's own Traefik bump is irrelevant here |
+
+k3s 1.37 bundles containerd `2.3.7`, runc `1.5.3` and kine `0.17.8`. The etcd
+`3.7.1` it carries is unused here: this cluster's datastore is kine/SQLite at
+`/var/lib/rancher/k3s/server/db/state.db` on `dflake-nettop`.
+
+### Order: Longhorn first, then Kubernetes
+
+This is the same rule as B2 — *the next k3s minor must be inside the tested
+range of the Longhorn version currently installed* — and it is why the hop is
+two changes, in this order, not one:
+
+1. **Longhorn 1.13.0 → 1.13.1, while the cluster is still on 1.36.6.** A patch
+   upgrade inside the tested range; no drain needed, volumes stay attached.
+2. **k3s 1.36.6 → 1.37.3**, server first, then the agents one at a time.
+
+Reversing them puts the storage layer outside its tested range *and* reopens
+the multi-attach bug on exactly the minor that triggers it.
+
+As of 2026-12-06 the newest Longhorn release is still `v1.13.0`; the 1.13.1
+milestone is due 2026-12-09 and `v1.13.1-rc1`…`-rc3` are tagged. **Do not
+substitute a release candidate, and do not "fix" this by moving to 1.12.2** —
+that is a downgrade, which Longhorn does not support. Wait for the release.
+`scripts/check-updates.sh` already enforces the block: it reads the B2 table,
+sees Longhorn tested only to 1.36, and reports the k3s update as `blocked`.
+
+### Step 1 — Longhorn 1.13.1 (on 1.36.6)
+
+When the release exists, and only then:
+
+```bash
+export KUBECONFIG=~/.kube/config-dramble-k3s
+NEW=1.13.1
+
+# Preflight: every volume healthy before touching the storage layer.
+kubectl get nodes
+kubectl -n longhorn-system get volumes.longhorn.io \
+  -o custom-columns='NAME:.metadata.name,STATE:.status.state,ROBUSTNESS:.status.robustness'
+
+# Vendor it, exactly as cluster/longhorn/README.md describes.
+curl -sSL -o "cluster/longhorn/longhorn-v${NEW}.yaml" \
+  "https://raw.githubusercontent.com/longhorn/longhorn/v${NEW}/deploy/longhorn.yaml"
+sha256sum "cluster/longhorn/longhorn-v${NEW}.yaml"
+git rm cluster/longhorn/longhorn-v1.13.0.yaml
+
+# The diff is the upgrade plan. Read it before applying anything.
+kubectl diff -f "cluster/longhorn/longhorn-v${NEW}.yaml"
+```
+
+Then, in the same commit:
+
+- `LONGHORN_VERSION` → `1.13.1` in `scripts/install-addons.sh` (CI reads the
+  pin from there, and `check_filename` ties it to the vendored filename).
+- `cluster/longhorn/README.md`: version, byte/line/resource counts, provenance
+  tag and commit, and the new sha256.
+- `docs/upgrade.md` §B2: split the `1.12.x, 1.13.x` row so `1.13.1` carries its
+  **own** tested range, copied from the 1.13.1 release notes — do not assume it
+  is `1.34–1.37` without checking. `max_k8s_for_longhorn` parses that row, and
+  this edit is what unblocks the k3s pin. The historical
+  `| 1.12.x, 1.13.x | 1.33–1.36 |` line must keep matching 1.13.0.
+- `docs/architecture.md`, `docs/cluster-status.md`: new Longhorn version.
+
+Merge to `dev` and let Argo CD apply it (the `longhorn` Application is
+automated with self-heal), or apply the manifest directly and let Argo confirm
+the diff is empty. Then gate:
+
+```bash
+kubectl -n longhorn-system rollout status ds/longhorn-manager --timeout=15m
+kubectl -n longhorn-system get volumes.longhorn.io   # all attached/healthy
+kubectl -n longhorn-system get pods -o wide          # no CrashLoopBackOff
+```
+
+**All five volumes `healthy`, three replicas each, before step 2.** A Longhorn
+patch release restarts the managers and instance-managers; expect a few minutes
+of pod churn, not a volume rebuild.
+
+### Step 2 — k3s 1.37.3
+
+Pre-flight, all mandatory:
+
+```bash
+pluto detect-files -d cluster/ --target-versions k8s=v1.37.0   # clean on 2026-12-06
+kubectl get nodes                                              # 6/6 Ready
+kubectl -n longhorn-system get volumes.longhorn.io             # all healthy
+./scripts/check-updates.sh                                     # k3s no longer "blocked"
+```
+
+- Snapshot the datastore first: `sudo ~/stage-k3s-snapshot.sh` on
+  `dflake-nettop`, then let `backup-nettop.sh` ship it off the box. The server
+  restart is the only rollback-relevant moment in the whole hop.
+- Do not start while kube5's `md127` RAID recovery is running
+  ([kube5-nas.md](kube5-nas.md)): the rebuild already saturates that node.
+- One node at a time, and each node back `Ready` with Longhorn healthy before
+  the next. Budget under ten minutes down per node.
+
+Server (`dflake-nettop`) — the API is unavailable while it restarts, so run
+this from the node, not through a `kubectl exec`:
+
+```bash
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 sh -s - server \
+  --disable servicelb --disable local-storage --disable traefik \
+  --tls-san 192.168.0.44 --tls-san dflake-nettop \
+  --node-taint node-role.kubernetes.io/control-plane=true:NoSchedule
+kubectl get nodes   # server Ready on v1.37.3+k3s1, agents still on 1.36.6
+```
+
+Keeping the existing flags matters: re-running the installer **replaces** the
+unit's `ExecStart`, so an omitted `--disable traefik` would silently install an
+ingress controller we deliberately do not run. Skew is fine for the duration of
+the hop — one minor between server and agents is supported.
+
+Agents, one at a time. `install-agent.sh` already pins the version and disables
+any stray server unit, so prefer it over a hand-typed `curl`:
+
+```bash
+# from the workstation, for kube1 … kube5 in turn
+kubectl drain kube1 --ignore-daemonsets --delete-emptydir-data --timeout=10m
+ssh kube1 'curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.3+k3s1 \
+  K3S_URL=https://192.168.0.44:6443 K3S_TOKEN=... INSTALL_K3S_EXEC=agent sh -'
+kubectl uncordon kube1
+kubectl -n longhorn-system get volumes.longhorn.io   # healthy before kube2
+```
+
+Never add `--force` or `--disable-eviction` to the drain, and never delete an
+instance-manager PodDisruptionBudget to make a drain finish: those PDBs are what
+stop a drain from taking the last replica of a volume offline. If a drain stalls,
+that is the mechanism working — find the pod that will not move.
+
+kube5 is the cheap one: Longhorn scheduling is disabled there and it holds **no
+replicas**, so its drain moves only DaemonSet-independent workloads. It still
+gets the same one-at-a-time treatment.
+
+After the last agent:
+
+```bash
+kubectl get nodes -o wide     # 6/6 Ready, all v1.37.3+k3s1
+kubectl get pvc -A            # all Bound
+kubectl -n longhorn-system get volumes.longhorn.io
+kubectl -n argocd get applications   # every app Synced/Healthy
+./scripts/verify-docs.sh --skip-certs
+```
+
+Finally bump `K3S_VERSION` → `v1.37.3+k3s1` in `scripts/install-server.sh` and
+`scripts/install-agent.sh`, plus `scripts/README.md` and the version rows in
+`docs/architecture.md` / `docs/cluster-status.md`, so the next rebuild
+reproduces what is now live.
+
+### Rollback
+
+- **Longhorn 1.13.1**: no downgrade path. This is why the backup target in
+  [kube5-nas.md](kube5-nas.md) should exist before the hop, not after it.
+- **k3s**: agents can be reinstalled at the older pin. The server cannot simply
+  be downgraded once 1.37 has written to the datastore — restore the staged
+  `state.db` snapshot and the matching k3s binary together, and expect to
+  re-join anything that changed afterwards. Treat the server step as
+  one-directional and do not start it without the snapshot.
+
