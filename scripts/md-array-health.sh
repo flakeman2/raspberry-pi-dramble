@@ -305,7 +305,11 @@ disk_label() { # "sda (serial ...)" when known
 }
 
 smart_attr() { # id, smartctl -A output on stdin -> first number of RAW_VALUE
-  awk -v id="$1" '$1 == id { v=$10; sub(/[^0-9].*$/, "", v); print v + 0; exit }'
+  # No early exit: an awk that quits on the first match closes stdin while the
+  # upstream printf builtin is still writing, and that race surfaces as
+  # "printf: Broken pipe" in the journal. The done flag keeps first-match
+  # semantics while draining all of stdin.
+  awk -v id="$1" '!done && $1 == id { v=$10; sub(/[^0-9].*$/, "", v); print v + 0; done=1 }'
 }
 
 # --------------------------------------------------------------- checks -----
@@ -323,7 +327,7 @@ check_disk() { # whole disk name, e.g. sda
   out=$(smartctl -H -A -n standby "/dev/$disk" 2>&1)
 
   # Standby or unreadable right now: keep existing alerts as they are.
-  if printf '%s\n' "$out" | grep -qi 'STANDBY'; then
+  if printf '%s\n' "$out" | grep -i 'STANDBY' >/dev/null; then
     mark_seen "disk:$disk:health"
     mark_seen "disk:$disk:temp"
     mark_seen "disk:$disk:pending"
@@ -335,7 +339,8 @@ check_disk() { # whole disk name, e.g. sda
 
   local label health pending offline realloc crc
   label=$(disk_label "$disk")
-  health=$(printf '%s\n' "$out" | awk -F': ' '/SMART overall-health/ { print $2; exit }')
+  # done flag rather than an early exit: see smart_attr.
+  health=$(printf '%s\n' "$out" | awk -F': ' '!done && /SMART overall-health/ { print $2; done=1 }')
   pending=$(printf '%s\n' "$out" | smart_attr 197)
   offline=$(printf '%s\n' "$out" | smart_attr 198)
   realloc=$(printf '%s\n' "$out" | smart_attr 5)
@@ -345,7 +350,7 @@ check_disk() { # whole disk name, e.g. sda
   [ -n "$temp" ] || temp=$(printf '%s\n' "$out" | smart_attr 190)
   T_TEMP[$disk]="$temp"
 
-  if [ -n "$health" ] && ! printf '%s' "$health" | grep -qi PASSED; then
+  if [ -n "$health" ] && ! printf '%s' "$health" | grep -i PASSED >/dev/null; then
     alert "disk:$disk:health" critical "$HOST: drive $disk SMART failed" \
       "SMART overall health for /dev/$label reads: ${health:-unavailable}. The drive is reporting failure; plan a replacement."
   fi
