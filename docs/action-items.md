@@ -255,7 +255,7 @@ than guessing: both images' `latest` and version tags resolved to the same
 digest as what was already running, so pinning changed nothing content-wise —
 it only stops `latest` from drifting on a node restart.
 
-### 10. Backups — state files done; Longhorn deliberately not backed up
+### 10. Backups — state files done; Longhorn now backed up on kube5
 
 **Decided 2026-11-18.** Two separate things, so they read separately:
 
@@ -264,20 +264,27 @@ token are backed up off kube1 to `dflake-nettop`. Copying `state.db` alone
 would not be enough: SQLite runs in WAL mode, so committed writes can still be
 sitting in `state.db-wal`.
 
-**Longhorn volumes — no off-cluster backup, on purpose.** The `BackupTarget`
-stays unconfigured and no snapshot job runs. What this buys and costs:
+**Longhorn volumes — backed up to kube5, but still not off-cluster.**
+**Superseded in part 2026-12-07:** the `BackupTarget` is now configured against
+kube5's NFS export and daily snapshot/backup jobs run (see the update below).
+The reason the original decision existed still applies, though: kube5 is a
+cluster node, and its array is in the same room as everything else. What this
+buys and costs:
 
 - **Covered:** a single node dying. Longhorn keeps three replicas across
   nodes, so the PVCs keep serving while the cluster rebuilds around them.
-- **Not covered:** cluster-wide loss — all four disks at once, a botched
-  reimage, or anything that destroys the cluster rather than a member of it.
-  That is exactly what happened on 2026-11-14, and it would have taken the
-  PVCs with it.
+- **Covered since 2026-12-07:** a botched reimage or a destroyed cluster
+  datastore. The backupstore lives on kube5's array, outside the Pi 4 SSDs and
+  outside kine, so it survives rebuilding the cluster from git.
+- **Not covered:** the array, the shelf, the power, or the house. A house fire,
+  a PSU that takes all five drives, or a bad `mdadm` command takes the live data
+  and the backups together. Nothing here is offsite.
 
-The exposure is small *today*, because every PVC holds either something
-regenerable or something already in git:
+The exposure was small *before* the target existed, because every PVC held
+either something regenerable or something already in git — which is why the
+target was allowed to wait for kube5:
 
-| PVC | If lost |
+| PVC | If the backup is also lost |
 |---|---|
 | `mysite-content` | byte-identical to `cluster/workloads/mysite/content/` in git |
 | `traefik` (`acme.json`) | Let's Encrypt re-issues |
@@ -324,12 +331,16 @@ backup target" as **mandatory** before a hop, on the grounds that Longhorn
 cannot be downgraded. That instruction is unchanged by this decision — if a
 B-series upgrade ever happens, revisit it rather than skipping it silently.
 
-**Update 2026-12-06:** `kube5` now provides the storage for that target — a
-five-drive RAID5 (`md127`, ~14.6 TiB) that will be exported over NFS and used
-as `nfs://kube5/...`. It is not configured yet; the array is still rebuilding.
-The original decision stands until the array has passed `fsck` and a
-verify-vs-source copy, and an offsite copy remains required for anything
-irreplaceable. See [kube5-nas.md](kube5-nas.md).
+**Update 2026-12-07 — configured.** `kube5`'s five-drive RAID5 (`md127`,
+~14.6 TiB) rebuilt clean 5/5, passed `fsck`, and is mounted at `/srv/nas`. It is
+exported over NFSv4.1, with `/srv/nas/longhorn-backups` bind-mounted so its
+`no_root_squash` export applies. `BackupTarget/default` points at
+`nfs://192.168.0.65:/longhorn-backups`; `snapshot-daily` (02:00, retain 3) and
+`backup-daily` (03:00, retain 7) run against the `default` volume group. Every
+volume was backed up and one was restored and checksum-compared on 2026-12-07.
+The offsite copy is still missing, and a full-surface array `repair` is still
+deferred. See [kube5-nas.md](kube5-nas.md) and
+[`cluster/longhorn/backup/`](../cluster/longhorn/backup/).
 
 ### 11. Pod disruption budgets and NetworkPolicies
 
@@ -544,11 +555,40 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
   raising `stripe_cache_size` to 8192 and `group_thread_cnt` to 3. At ~74–77
   MB/s the ~16 TB rebuild takes ~14 h.
 - **Caveat:** role 0 (`sdb1`) is at event 7648 vs the array's 7757, so chunks
-  written in that window may be stale without a read error. The rebuild makes
-  the array redundant again but does **not** repair those blocks.
+  written in that window may be stale without a read error. The rebuild made
+  the array redundant again but did **not** repair those blocks. On 2026-12-08
+  the user data was verified against the read-only `/dev/sdb2` reference:
+  **0 mismatches over 607,805 files / 350.5 GB**, about 98% of the NAS user
+  data, so stale chunks under those paths are ruled out. See
+  [kube5-nas.md](kube5-nas.md#verification-against-the-2022-reference).
 - **Monitoring:** `md-array-health.service` checks every 5 minutes and pushes
   ntfy alerts for stalls, degraded or faulty members, SMART errors and ≥45 °C,
   with a resolved notice when a condition clears.
-- **Still open:** finish rebuild → full `repair` → `fsck -f` → mount RW →
-  `/srv/nas` NFS export → Longhorn `BackupTarget` + recurring snapshot/backup
-  jobs → persist `ARRAY`/fstab/tunables → add drive-health alerts.
+- **Done:** rebuild, `fsck -f`, read-write mount, NFSv4.1 export, the Longhorn
+  `BackupTarget` with daily snapshot/backup jobs and a verified restore, boot
+  persistence, the ntfy monitor, and the reference verification.
+- **Still open:** an optional read-only `check` (parity only), `/srv/nas` drive
+  health in Prometheus, and an offsite copy of anything irreplaceable.
+
+### 19. UPS monitoring and automatic cluster shutdown — monitoring done 2026-12-08, full test pending
+
+The APC Back-UPS Pro BR1000MS that protects the whole cluster is now monitored
+by NUT on `dflake-nettop` and shuts the cluster down at low battery. Details:
+[ups.md](ups.md).
+
+- **Done:** NUT server + primary `upsmon` on `dflake-nettop` (`usbhid-ups`,
+  loopback-only `upsd`); low battery redefined to ~10 min / 30 % with
+  `ignorelb` instead of the device's ~2 min / 10 %; agent halt by SSH fan-out
+  (`ups-shutdown-all.sh`), control plane last; `POWERDOWNFLAG` on tmpfs so a
+  normal reboot cannot cut UPS output; ntfy notifications from NUT itself;
+  `nut-exporter` Deployment, scrape job, alerts and the *Dramble / UPS*
+  dashboard.
+- **Measured baseline:** 17 % load (~102 W), ~21 min runtime, battery
+  manufactured 2021-08-03, quick self-test passed.
+- **Still open:** (a) verify the `nT-A3000` BIOS *restore on AC power loss*
+  setting at boot — it cannot be read from the OS; (b) a supervised
+  mains-pull test: `ONBATT` alert, shutdown at `LB`, UPS output cut, mains
+  restored, all six nodes cold-boot, k3s and Longhorn reconcile. Do not run it
+  while `kube5`'s array is rebuilding or Longhorn has degraded volumes.
+- **Watch:** the battery is five years old. If runtime drops below ~15 min at
+  idle, replace it (APCRBC160) rather than lowering the thresholds.

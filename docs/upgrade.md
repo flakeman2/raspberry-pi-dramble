@@ -60,8 +60,10 @@ disposable:
 | `monitoring/prometheus-alertmanager` | 2 GiB | Silences | No |
 
 **Recommendation: rebuild.** The only irreplaceable data is one gigabyte of
-website content, the stack has no backup target (so in-place Longhorn has no
-rollback path anyway), and a rebuild exercises
+website content, the stack had no backup target at the time (kube5 provides one
+since 2026-12-07, which removes this argument's edge for any future hop), and
+in-place Longhorn had no
+rollback path anyway — and a rebuild exercises
 [redeploy.md](redeploy.md) end to end. In-place only wins if you need to keep the
 Prometheus history and the current control-plane state. Roughly: one day of work
 for the rebuild versus several supervised sessions plus replica rebuilds for the
@@ -190,8 +192,11 @@ below is mandatory; do not batch hops.
 
 ### B0. Safety net
 
-- Configure a Longhorn backup target (NFS or S3) and take one backup of every
-  volume. Longhorn cannot be downgraded, so this is the only storage rollback.
+- Confirm the Longhorn backup target is configured and take one backup of every
+  volume. Since 2026-12-07 `BackupTarget/default` is kube5's NFS export and
+  `backup-daily` runs at 03:00; the check is that the latest backup of every
+  volume is `Completed`. Longhorn cannot be downgraded, so this is the only
+  storage rollback.
 - Copy `/var/lib/rancher/k3s/server/db/` and the join token off kube1.
 - Take the same artifact backups as A0.
 - Schedule maintenance: one minor per session, ~30–60 minutes per hop plus

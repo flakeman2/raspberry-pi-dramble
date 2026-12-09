@@ -2,10 +2,11 @@ name: CI
 
 # Phase 4 of docs/gitops.md: a bad manifest cannot merge.
 #
-# Four independent jobs so a failure names itself immediately:
+# Five independent jobs so a failure names itself immediately:
 #   Manifests  kubeconform -strict over raw + Helm-rendered + Kustomize-rendered
 #   Secrets    gitleaks over the whole history
 #   Docs       scripts/check-docs.py (links, anchors, reference links)
+#   Scripts    python compile + self-test of the maintenance scripts
 #   Workflows  actionlint over this directory
 #
 # Deliberately NOT here: anything that needs a kubeconfig. CI must not hold
@@ -235,6 +236,22 @@ jobs:
 
       - name: Check links, anchors and references
         run: python3 scripts/check-docs.py
+
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The oracle check is only as trustworthy as its parser: an itemize
+      # direction bug made it report a false clean once. Compile plus the
+      # built-in self-test keeps that specific failure caught here.
+      - name: Self-test verify-nas-backup.py
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/verify-nas-backup.py
+          python3 scripts/verify-nas-backup.py --self-test
 
   workflows:
     name: Workflows

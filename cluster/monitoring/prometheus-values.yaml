@@ -103,6 +103,102 @@ serverFiles:
           summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }} has not succeeded"
           description: "Its last scheduled run has no later successful run; inspect the Job pods."
 
+    # UPS rules. The NUT exporter reports ups.status as one series per flag,
+    # value 1 when the flag is set, and every other variable as a plain
+    # number: battery.charge and ups.load in percent, battery.runtime in
+    # seconds. Thresholds follow /etc/nut/ups.conf on dflake-nettop, where
+    # "low battery" is redefined as 10 minutes of runtime or 30% charge.
+    - name: dramble.ups
+      rules:
+      - alert: UpsOnBattery
+        expr: network_ups_tools_ups_status{flag="OB"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The cluster is running on UPS battery"
+          description: "Mains power is out and dflake-nettop has been on battery for a minute. The cluster shuts itself down when the UPS reports low battery."
+
+      - alert: UpsOnBatteryExtended
+        expr: network_ups_tools_ups_status{flag="OB"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mains has been out for 5 minutes"
+          description: "The UPS is still on battery. Check the UPS dashboard for the remaining runtime."
+
+      - alert: UpsBatteryLow
+        expr: network_ups_tools_ups_status{flag="LB"} == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "UPS low battery — shutdown is starting"
+          description: "The UPS reports low battery and upsmon has raised FSD. ups-shutdown-all.sh halts the agents, then dflake-nettop, and the UPS cuts the load."
+
+      - alert: UpsRuntimeLow
+        expr: network_ups_tools_battery_runtime < 900
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "UPS runtime is under 15 minutes"
+          description: "Estimated runtime is {{ $value | humanizeDuration }} at the current load. A healthy 1000 VA unit should hold far more; check the battery."
+
+      - alert: UpsBatteryChargeLow
+        expr: network_ups_tools_battery_charge < 40
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "UPS battery has stayed below 40% for an hour"
+          description: "Charge is {{ $value }}%. Either the battery is not recharging after an outage or it is failing."
+
+      - alert: UpsReplaceBattery
+        expr: network_ups_tools_ups_status{flag="RB"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The UPS says its battery needs replacing"
+          description: "The UPS has asserted the replace-battery flag. Order an APCRBC160 and schedule a swap."
+
+      - alert: UpsLoadHigh
+        expr: network_ups_tools_ups_load > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "UPS load is above 80%"
+          description: "Load is {{ $value }}% of the 600 W rating; runtime shrinks quickly from here."
+
+      # Ignore this while on battery: input.voltage reads 0 or a stale value
+      # once the inverter is supplying the load.
+      - alert: UpsInputVoltageAbnormal
+        expr: |
+          (
+            network_ups_tools_input_voltage < 100
+            or
+            network_ups_tools_input_voltage > 135
+          )
+          and on()
+          (network_ups_tools_ups_status{flag="OB"} == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "UPS input voltage is out of range"
+          description: "Input is {{ $value }} V; the UPS transfers to battery at 88 V or 144 V."
+
+      - alert: UpsExporterDown
+        expr: up{job="nut-exporter"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The NUT exporter is down"
+          description: "Prometheus has failed to scrape nut-exporter for 5 minutes; the UPS is unmonitored until it returns."
+
 configmapReload:
   prometheus:
     resources:
@@ -242,3 +338,20 @@ scrapeConfigs:
     static_configs:
     - targets:
       - longhorn-backend.longhorn-system.svc.cluster.local:9500
+
+  # UPS state from the NUT exporter, pinned to dflake-nettop where the USB
+  # cable is. The exporter reads upsd over loopback and is scraped by node IP,
+  # like node-exporter. `ups` is a label as well as a query parameter: the
+  # exporter requires it for the scrape, and dashboards group on it.
+  nut-exporter:
+    enabled: true
+    job_name: nut-exporter
+    metrics_path: /ups_metrics
+    params:
+      ups:
+      - br1000ms
+    static_configs:
+    - targets:
+      - 192.168.0.44:9199
+      labels:
+        ups: br1000ms

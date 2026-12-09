@@ -1,0 +1,40 @@
+# Recurring snapshot and backup jobs for every volume in the `default` group.
+#
+# The group is already the Longhorn default: all five current volumes carry
+# `recurring-job-group.longhorn.io/default: enabled`, and new volumes inherit
+# the group from the default StorageClass. The `backup` task writes to the
+# `default` BackupTarget, which is the kube5 NAS.
+#
+# Snapshot retention is short because snapshots live on the same replicas as
+# the volume; they are a rollback point, not a backup. Backups are retained
+# longer because they are the only copy that survives losing the array's
+# replicas (all of which are on the Pi 4 SSDs).
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: snapshot-daily
+  namespace: longhorn-system
+spec:
+  cron: "0 2 * * *"
+  task: snapshot
+  groups:
+    - default
+  retain: 3
+  concurrency: 1
+  labels:
+    recurring-job: snapshot-daily
+---
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: backup-daily
+  namespace: longhorn-system
+spec:
+  cron: "0 3 * * *"
+  task: backup
+  groups:
+    - default
+  retain: 7
+  concurrency: 1
+  labels:
+    recurring-job: backup-daily
