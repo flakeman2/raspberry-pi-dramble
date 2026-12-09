@@ -166,7 +166,7 @@ record are in [kube5-nas.md](kube5-nas.md).
 
 The `prometheus-community/prometheus` chart 29.47.2 is installed with the
 committed values in `cluster/monitoring/prometheus-values.yaml` (resource
-budgets, two custom scrape jobs, alert rules and a receiver). It creates:
+budgets, three custom scrape jobs, alert rules and a receiver). It creates:
 
 - Prometheus server 3.16.0 (explicit 15-day retention, 8 GiB Longhorn PVC)
 - Alertmanager 0.35.0 (2 GiB PVC)
@@ -176,16 +176,20 @@ budgets, two custom scrape jobs, alert rules and a receiver). It creates:
 - configmap-reload sidecar
 
 Alert rules fire on node NotReady, PVC not Bound, Longhorn degraded/faulted
-volumes and CronJob failure. Every alert routes to an ntfy.sh webhook whose URL
-is a SealedSecret (`cluster/secrets/sealed/alertmanager-ntfy.yaml`) mounted as a
-file: Alertmanager cannot expand `${ENV}` in its config, so the receiver uses
+volumes, CronJob failure and UPS state (on battery, low battery, runtime,
+charge, replace-battery, overload, input voltage, exporter down). Every alert
+routes to an ntfy.sh webhook whose URL is a SealedSecret
+(`cluster/secrets/sealed/alertmanager-ntfy.yaml`) mounted as a file:
+Alertmanager cannot expand `${ENV}` in its config, so the receiver uses
 `url_file`. Certificate-expiry alerts are deferred because Traefik's ACME
-certificate is a file on its PVC rather than a Kubernetes Secret.
+certificate is a file on its PVC rather than a Kubernetes Secret. Because
+Prometheus and Alertmanager run on `kube3` and go down with the cluster, the
+UPS sends its own ntfy messages from `dflake-nettop`; see [ups.md](ups.md).
 
 Grafana chart 14.5.0 runs Grafana 13.3.1 with a 10 GiB Longhorn PVC, a ClusterIP
 Service on port 80, and one Prometheus datasource (`http://prometheus-server`,
 UID `prometheus`). It is exposed at `grafana.devinflake.com` by an `IngressRoute`
-in `monitoring`. Four dashboards (cluster, nodes, Traefik, Longhorn) are
+in `monitoring`. Five dashboards (cluster, nodes, Traefik, Longhorn, UPS) are
 provisioned from git through labelled ConfigMaps
 (`cluster/monitoring/dashboards/`), not imported into the UI.
 
