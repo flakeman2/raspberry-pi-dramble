@@ -338,9 +338,12 @@ What this proves, and what it does not:
 - The 41,754 NAS-only files and the post-2022 edits have no reference to compare
   against, so they remain outside the oracle. They are caches, partial
   downloads and newer home content, not the 2022 archive.
-- Parity is still what was computed from role 0's blocks. Verified data makes a
-  `repair` pointless for correctness; a read-only `check` is the only way to
-  learn where the recomputed parity disagrees.
+- Parity is still what was computed from role 0's blocks — and the question is
+  now closed. Ubuntu's automatic `mdcheck` scrub covered the full surface in
+  three bursts (2026-12-09 06:40 → 2026-12-11 09:50) and finished with
+  `mismatch_cnt` 0: the recomputed parity agrees with the reference-verified
+  data everywhere. The cycle repeats monthly (first-Sunday start, daily
+  six-hour continuations), so this stays proven without a manual step.
 
 ### Merging the 2026 reference onto the NAS
 
@@ -381,6 +384,9 @@ Verified the same evening:
   30 deliberately kept NAS-newer files and the 41,783 NAS-only files.
 - Spot `sha256` on both sides matched for `Win10.vdi` (22 GB), three Takeout
   zips (11/11/10 GB), the updated `.bash_history`, and the nettop SSH key.
+
+Re-confirmed 2026-12-14: reference-only still 0, the same dry run still
+reports nothing left to transfer, and the nettop home still matches.
 
 ### Persistence
 
@@ -553,17 +559,6 @@ Prometheus node-exporter still provides CPU, memory and block-device metrics;
 the monitor is the paging path for the array itself.
 
 ## Pending
-
-- **Optional full-surface `check` on the rebuilt array** — no longer a data
-  integrity question. The 2026-12-08 reference comparison verified the user
-  data, so `repair` has nothing to recover: it would rewrite parity around
-  proven data. A read-only `check` still reports where the role-0-era chunks
-  and the recomputed parity disagree, which is the only remaining unknown:
-
-  ```bash
-  sudo mdadm --action=check /dev/md127       # read-only surface scan
-  sudo mdadm --action=repair /dev/md127      # only if check reports errors
-  ```
 
 - **An offsite copy of anything irreplaceable.** The Longhorn target is on the
   same array as the NAS data; it is a rollback point, not disaster recovery.
