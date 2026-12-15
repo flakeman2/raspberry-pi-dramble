@@ -25,8 +25,9 @@ after this work; see [gitops.md](gitops.md).
 The rebuild below is history. The **next** hop — k3s `v1.37.3+k3s1`, needed for
 kagent 1.0's Agent Substrate — is planned in
 [Next hop: Kubernetes 1.37](#next-hop-kubernetes-137-planned) at the bottom of
-this page. It is **blocked on Longhorn 1.13.1**, which had not been released as
-of 2026-12-06; no version pin moves until it is.
+this page. Its gate was Longhorn 1.13.1, **released 2026-12-15**; the vendored
+upgrade is the Longhorn step of that plan, so the k3s pin can move once the
+volumes verify healthy on 1.13.1.
 
 ## Target versions
 
@@ -235,6 +236,14 @@ Verified anchors (not the full path):
 | 1.10.2 | 1.30–1.33 |
 | 1.11.3 | 1.34–1.36 |
 | 1.12.x, 1.13.x | 1.33–1.36 |
+| 1.13.1 | 1.34–1.37 |
+
+The `1.13.1` row is derived from its own release notes, which publish no
+matrix: the floor is the notes' bold warning ("Ensure that your cluster is
+running Kubernetes v1.34 or later before upgrading"), and the ceiling is the
+explicit Kubernetes v1.37 handling in the #14216 backport. If Longhorn later
+publishes a narrower statement, fix this row before the k3s hop —
+`max_k8s_for_longhorn` parses it, and this edit is what unblocks the k3s pin.
 
 Check the archived support matrix for 1.2–1.8 before each early hop. Upgrade
 Longhorn with the manifest method it was installed with — do not switch to Helm
@@ -393,7 +402,14 @@ sees Longhorn tested only to 1.36, and reports the k3s update as `blocked`.
 
 ### Step 1 — Longhorn 1.13.1 (on 1.36.6)
 
-When the release exists, and only then:
+The release shipped 2026-12-15 (tag `v1.13.1`, commit `2a05e2f11860`). The
+commands below are the executed record of this upgrade:
+
+Preflight on 2026-12-14: 6/6 nodes `Ready`, all five volumes `attached` and
+`healthy`. The `kubectl diff` against the live 1.13.0 cluster showed 57 version
+label bumps, the Longhorn component image bumps, six CSI sidecar bumps,
+`support-bundle-kit` `v0.0.98 → v1.1.5`, and two additive CRD schema fields —
+the same 62 resources, nothing removed.
 
 ```bash
 export KUBECONFIG=~/.kube/config-dramble-k3s

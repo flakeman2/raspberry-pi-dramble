@@ -38,7 +38,7 @@ pull requests are no longer opened against it. See
 |---|---|
 | Distribution | k3s `v1.36.6+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
 | Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × CM4 NAS node `kube5` + 1 × x86_64 `dflake-nettop` (tainted server) |
-| Storage | Longhorn `1.13.0`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
+| Storage | Longhorn `1.13.1`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
 | NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), NFSv4.1 export and Longhorn backup target |
 | Load balancer | MetalLB `0.16.2`, L2 pool `192.168.0.201–192.168.0.250` |
 | Ingress | Traefik `3.7.19` (chart `42.4.1`) at `192.168.0.201` — unchanged by the control-plane move |

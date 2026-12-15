@@ -103,7 +103,7 @@ it — `mysite-content` is RWX.
 | Component | Version | Installed via |
 |---|---|---|
 | k3s | `v1.36.6+k3s1` | `scripts/install-server.sh` / `install-agent.sh` |
-| Longhorn | `1.13.0` | upstream `deploy/longhorn.yaml` |
+| Longhorn | `1.13.1` | upstream `deploy/longhorn.yaml` |
 | MetalLB | `0.16.2` | vendored native manifest + `IPAddressPool`/`L2Advertisement` |
 | Traefik | chart `42.4.1` / app `v3.7.19` | Helm release `traefik` |
 | Prometheus | chart `29.47.2` / app `3.16.0` | Helm release `prometheus` |
@@ -145,8 +145,8 @@ No under-voltage or thermal throttling on any node.
 | kube-system | `metrics-server` | 1/1 | `rancher/mirrored-metrics-server:v0.9.0` |
 | metallb-system | `controller` | 1/1 | `quay.io/metallb/controller:v0.16.2` |
 | metallb-system | `speaker` (DaemonSet) | 5/5 | `quay.io/metallb/speaker:v0.16.2` |
-| longhorn-system | `longhorn-manager` (DaemonSet) | 1/1 per node | `longhornio/longhorn-manager:v1.13.0` |
-| longhorn-system | `longhorn-driver-deployer`, `longhorn-global-manager`, `longhorn-ui` | 1/1, 3/3, 2/2 | Longhorn `1.13.0` |
+| longhorn-system | `longhorn-manager` (DaemonSet) | 1/1 per node | `longhornio/longhorn-manager:v1.13.1` |
+| longhorn-system | `longhorn-driver-deployer`, `longhorn-global-manager`, `longhorn-ui` | 1/1, 3/3, 2/2 | Longhorn `1.13.1` |
 | longhorn-system | CSI sidecars (`attacher`/`provisioner`/`resizer`/`snapshotter`) | 3/3 each | Longhorn CSI |
 | longhorn-system | `share-manager-*` (one per RWX volume) | 1/1 | Longhorn NFS server |
 | traefik | `traefik` | 1/1 | `docker.io/traefik:v3.7.19`, strategy **`Recreate`** |

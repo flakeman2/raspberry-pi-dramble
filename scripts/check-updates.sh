@@ -67,10 +67,11 @@ PY
 # against, read from the compatibility table in docs/upgrade.md (section B2)
 # rather than hardcoded — so it stays correct when Longhorn is upgraded.
 #
-# This matters: k3s 1.37.2 is newer than our pin, but Longhorn 1.13.x is only
-# tested on 1.33–1.36, so taking it now would put the storage layer outside
-# its supported range. Reporting that as a plain "update available" would be
-# actively misleading.
+# This matters: k3s 1.37.x is newer than our pin, and the Longhorn tested
+# range comes from the B2 table below — a Longhorn version without a row that
+# covers the k3s minor means the storage layer would be outside its supported
+# range. Reporting that as a plain "update available" would be actively
+# misleading.
 max_k8s_for_longhorn() { # $1 = installed longhorn version
   python3 - "$1" <<'PY'
 import re, sys

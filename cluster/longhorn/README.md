@@ -1,17 +1,23 @@
 # Longhorn
 
-Longhorn `1.13.0` provides the default `longhorn` StorageClass with **3
+Longhorn `1.13.1` provides the default `longhorn` StorageClass with **3
 replicas**. It is installed from the **vendored** manifest in this directory,
 not from the network:
 
 ```bash
-kubectl apply -f cluster/longhorn/longhorn-v1.13.0.yaml
+kubectl apply -f cluster/longhorn/longhorn-v1.13.1.yaml
 ```
 
-`longhorn-v1.13.0.yaml` (243,976 bytes, 6,705 lines, 62 resources) was copied
-from the pinned upstream release and **verified byte-identical to the live
-cluster** with `kubectl diff` before it was committed — exit 0, no output, so
-applying it changes nothing.
+`longhorn-v1.13.1.yaml` (246,191 bytes, 6,806 lines, 62 resources) was copied
+from the pinned upstream release and its upgrade from 1.13.0 was **reviewed as
+a `kubectl diff` before it was committed**: 57 `app.kubernetes.io/version`
+label bumps, the Longhorn component image bumps, six CSI sidecar bumps
+(attacher, provisioner, node-driver-registrar, resizer, snapshotter,
+livenessprobe), `support-bundle-kit` `v0.0.98 → v1.1.5`, and two additive CRD
+schema fields — `engineRestoreError` on the engine CRD and `conditions` on the
+RecurringJob status. The same 62 resources, nothing removed. (The 1.13.0 file,
+at registration time, was verified byte-identical to live: diff exit 0, no
+output, so applying it changed nothing.)
 
 Why vendored rather than fetched at install time:
 
@@ -23,10 +29,11 @@ Why vendored rather than fetched at install time:
 - CI's `kubeconform` job validates everything under `cluster/` — a remote URL
   would put 28 CRDs and 6 NetworkPolicies outside validation entirely.
 
-Provenance: upstream tag `v1.13.0`, resolving to commit `c3d88832bd8c`.
+Provenance: upstream tag `v1.13.1`, resolving to commit `2a05e2f11860`
+(a lightweight tag; the commit is `release: v1.13.1`, 2026-12-14).
 
 ```text
-sha256  d0f99488e7b2789312d45b0127ce7388df71a971e6fca2085e88635303cc0a1f
+sha256  6838d79cf6ceee1a075e821cd55f078bb55b22122519494760bb4e3b200e594d
 ```
 
 ### Updating
