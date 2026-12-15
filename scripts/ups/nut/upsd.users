@@ -1,0 +1,15 @@
+# Passwords are generated once by install-nut-server.sh and reused on later
+# runs. The file is root:nut 0640, as is upsmon.conf.
+#
+#   upsmon - the local monitor; primary because this host owns the USB cable.
+#   admin  - interactive commands only (self-test, beeper, shutdown), used by
+#            `sudo upscmd -u admin br1000ms <command>`.
+
+[upsmon]
+	password = @UPSMON_PASSWORD@
+	upsmon primary
+
+[admin]
+	password = @ADMIN_PASSWORD@
+	actions = SET
+	instcmds = ALL

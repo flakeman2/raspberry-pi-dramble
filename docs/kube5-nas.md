@@ -10,9 +10,11 @@ the USB boot flash, and both the node and that disk have scheduling disabled.
 Longhorn replicas stay on the four Pi 4 nodes' SSDs; `md127` is reserved for
 bulk NAS data and backups.
 
-Status on 2026-12-06: joined as a k3s agent and `Ready`; the five-drive RAID5
-is rebuilding. The NAS export and Longhorn backup target are **not configured
-yet** — see [Pending](#pending).
+Status on 2026-12-07: joined as a k3s agent and `Ready`; the five-drive RAID5
+rebuilt clean with all five members, mounted at `/srv/nas`, exported over
+NFSv4.1, and configured as the cluster's only Longhorn backup target. The
+rebuilt array has not yet had a full-surface `repair` pass — see
+[Pending](#pending).
 
 ## Bill of materials
 
@@ -273,6 +275,232 @@ After the rebuild:
 2. `fsck -f /dev/md127` — the ext4 journal from 2022 has still not been replayed;
 3. mount read-write, verify the 336 GB, and only then export it.
 
+### 2026-12-07 completion record
+
+The rebuild finished inside the estimate and the array came back clean:
+
+```
+md127 : active raid5 sde1[6] sdb1[0] sda1[5] sdc1[3] sdd1[1]
+      15627540480 blocks super 1.2 level 5, 512k chunk, algorithm 2 [5/5] [UUUUU]
+      bitmap: 0/30 pages [0KB], 65536KB chunk
+     State : clean
+     Active Devices : 5
+```
+
+`md-array-health` logged `md127 recover complete` and then
+`RESOLVED array:md127:degraded`, so the recovery did not end silently.
+
+`fsck` was run twice. The read-only pass (`fsck -n -f`) was clean — 731,124
+files, 118,943,044 of 3,906,885,120 blocks in use, zero errors — and the
+checking pass (`fsck -f -y`) replayed the 2022 journal and finished clean. The
+filesystem then mounted read-write at `/srv/nas`, and the 336 GB was confirmed
+in place (`Ubuntu` 244 G, `RetroPie` 52 G, `Ethan_backup` 27 G, `Amazon Music`
+14 G).
+
+The rebuild is a **best-effort** recovery, not a repair: role 0's stale blocks
+were still stale, as explained above. On 2026-12-07 that made the array
+consistent enough to serve, not proof that every byte was current. The reference
+comparison below closes that question for the user data.
+
+### Verification against the 2022 reference
+
+`md` cannot report a stale block that still reads cleanly, so the recovered data
+was compared against an independent copy. `/dev/sdb2` — the old
+`dflake-nettop` root disk — holds a read-only `/backup` of the same NAS, with
+mtimes intact.
+
+A path is usable as an oracle only when it exists on both sides with the same
+**size and mtime**, which `rsync -a` preserves. A content difference there is
+corruption, not a later edit; anything edited after the copy has a newer mtime
+and is excluded. `scripts/verify-nas-backup.py --run` (PR #110) builds that set
+from NUL-delimited manifests and compares it with `rsync -aHn -c -i`, which
+reads and checksums both sides and writes nothing:
+
+| Set | Files | Bytes |
+|---|---:|---:|
+| must-match (checked) | 607,805 | 350.5 GB |
+| reference-only (post-2022 additions) | 544,028 | 90.1 GB |
+| NAS-only (caches, partial downloads) | 41,754 | 6.1 GB |
+| same size, mtime differs | 4,627 | — |
+| size differs (edited after 2022) | 6,467 | — |
+
+**0 content mismatches** across the 607,805 oracle files — about 98% of the
+NAS user data. `Amazon Music`, `RetroPie` and `Ethan_backup` are byte-identical
+in full, and the 433 filenames that the first, tab-based manifest had dropped
+also matched. The pass read the whole oracle from both sides and held
+`state=clean`, 5/5 members at 24–28 °C, with every drive still reporting SMART
+`PASSED`.
+
+What this proves, and what it does not:
+
+- The recovered data is free of stale chunks under the verified paths. That is
+  the role-0 caveat this check exists to close.
+- The 41,754 NAS-only files and the post-2022 edits have no reference to compare
+  against, so they remain outside the oracle. They are caches, partial
+  downloads and newer home content, not the 2022 archive.
+- Parity is still what was computed from role 0's blocks — and the question is
+  now closed. Ubuntu's automatic `mdcheck` scrub covered the full surface in
+  three bursts (2026-12-09 06:40 → 2026-12-11 09:50) and finished with
+  `mismatch_cnt` 0: the recomputed parity agrees with the reference-verified
+  data everywhere. The cycle repeats monthly (first-Sunday start, daily
+  six-hour continuations), so this stays proven without a manual step.
+
+### Merging the 2026 reference onto the NAS
+
+The verification above proved the 2022 archive, but the reference disk held
+four more years of the same home: 544,028 files / 90.1 GB existed only there.
+On 2026-12-08 that content was merged onto `/srv/nas`, so the NAS now holds
+everything the disk holds, not just its 2022 state.
+
+The rules were deliberate:
+
+- `rsync -aHu --numeric-ids --rsync-path="sudo rsync"` from the read-only
+  mount; **no `--delete`**, so the 41,754 NAS-only files stay and the NAS is a
+  superset, not a strict mirror.
+- `-u` keeps the 30 files where the NAS itself was newer than the backup —
+  writes that happened after the last copy and before the 2022 crash. The
+  pre-merge manifests were re-checked first: none of the 30 appear in the
+  transfer list.
+- No `--checksum` on the bulk: the 350.5 GB identical set had been proven
+  byte-identical that afternoon, so the size+mtime quick check skips it and
+  only real differences move.
+
+The run created 544,028 files, updated 11,064, and transferred
+93,345,241,254 bytes (93.3 GB) in under an hour, with zero deletions and zero
+errors, plus 100,756 directories, 256 symlinks and 31 special files. The array
+stayed `clean` 5/5 at 26–27 °C — its first sustained write — and `/srv/nas`
+rose from 341 G to 428 G used.
+
+The disk's only other non-system data, the old nettop's own home
+(`/home/dflake`: 2022-era dotfiles, `.bash_history` and SSH keys, 29 files /
+108 KB), was copied to `/srv/nas/nettop-home/dflake/`. The keys are mode 600
+owned by uid 1000, so only uid-1000 NFS clients can read them.
+
+Verified the same evening:
+
+- reference-only files: **0** — the same dry run now reports nothing left to
+  transfer.
+- The oracle grows to 1,162,897 files / 443.8 GB. Outside it remain only the
+  30 deliberately kept NAS-newer files and the 41,783 NAS-only files.
+- Spot `sha256` on both sides matched for `Win10.vdi` (22 GB), three Takeout
+  zips (11/11/10 GB), the updated `.bash_history`, and the nettop SSH key.
+
+Re-confirmed 2026-12-14: reference-only still 0, the same dry run still
+reports nothing left to transfer, and the nettop home still matches.
+
+### Persistence
+
+The array was inactive in the old hardware because nothing assembled it at boot.
+Three files fix that, each with a specific failure mode in mind:
+
+```bash
+# /etc/mdadm/mdadm.conf - assemble by UUID, not by device name.
+ARRAY /dev/md127 metadata=1.2 UUID=64888d95:0c2122f9:66cead57:6df0ace6
+sudo update-initramfs -u
+
+# /etc/fstab - nofail keeps a missing or degraded array from blocking boot.
+UUID=a4978cd8-4bc4-4bab-8f9a-81ca586ae636  /srv/nas  ext4  defaults,nofail,x-systemd.device-timeout=30s  0  2
+/srv/nas/longhorn-backups  /srv/nas/longhorn-backups  none  bind,nofail,x-systemd.requires-mounts-for=/srv/nas  0  0
+```
+
+The second fstab line is the bind mount described below; it is not for
+convenience but to make the sub-export a separate filesystem. A systemd drop-in
+makes `nfs-server` wait for it:
+
+```bash
+# /etc/systemd/system/nfs-server.service.d/require-kube5-nas.conf
+[Unit]
+RequiresMountsFor=/srv/nas/longhorn-backups
+```
+
+Without the drop-in, a boot that races the bind mount would export the parent
+`root_squash` rules in place of `no_root_squash`, and Longhorn's first backup
+write would fail with a permission error rather than anything obvious.
+
+The stripe-cache and thread tunables are **not** persisted: they are only worth
+setting during a rebuild, and at idle the defaults are cheaper.
+
+## NFS export
+
+The export is NFSv4.1 only. `/etc/nfs.conf` disables 2, 3 and 4.2; there is no
+reason to expose three protocol generations and the 4.2 readdir/flexfile paths
+were never tested here.
+
+`/srv/nas` is the pseudo-root. The export is limited to the LAN and the pod
+network — `192.168.0.0/24` and `10.42.0.0/16` — because Longhorn's backup pods
+source either a node's LAN address (masqueraded) or a `10.42.x.x` pod address:
+
+```
+/srv/nas                  192.168.0.0/24(rw,sync,no_subtree_check,fsid=0,crossmnt,nohide) 10.42.0.0/16(rw,sync,no_subtree_check,fsid=0,crossmnt,nohide)
+/srv/nas/longhorn-backups 192.168.0.0/24(rw,sync,no_subtree_check,no_root_squash,fsid=1) 10.42.0.0/16(rw,sync,no_subtree_check,no_root_squash,fsid=1)
+```
+
+The general share stays `root_squash`: it is a NAS share, not a root workspace,
+and nothing on the LAN needs to write to the old home directories as root.
+`longhorn-backups` is the exception because Longhorn's backupstore is written by
+root; `no_root_squash` is scoped to that one path and nothing under `/srv/nas`.
+
+**The bind mount is the whole trick.** A subdirectory export on the *same*
+filesystem as its parent inherits the parent's export options, so
+`no_root_squash` on `/srv/nas/longhorn-backups` was silently ignored — the mount
+succeeded, the write test failed, and `exportfs -v` still showed `hide` on the
+sub-export. Bind-mounting the directory onto itself gives the kernel a second
+superblock to export from, and the options then apply. Verified from `kube1`:
+
+```bash
+sudo mount -t nfs -o vers=4.1 192.168.0.65:/longhorn-backups /mnt/nfs-test
+# write succeeds
+```
+
+Note that `192.168.0.65:/longhorn-backups` is the **NFSv4 pseudo-root path**,
+not the server's filesystem path; mounting `192.168.0.65:/srv/nas/...` over v4
+does not work. On this kernel `/proc/fs/nfsd/exports` stays empty even while
+`nfsd` serves; check with `rpcinfo -p` (NFS v4, TCP 2049) and an actual client
+mount instead.
+
+## Longhorn backup target
+
+[`cluster/longhorn/backup/`](../cluster/longhorn/backup/) holds one
+`BackupTarget` and two `RecurringJob`s. Argo applies them with the rest of
+Longhorn once merged (`recurse: true` on the Application, because a plain
+directory source does not descend into subdirectories).
+
+| Resource | Setting |
+|---|---|
+| `BackupTarget/default` | `nfs://192.168.0.65:/longhorn-backups`, no credential secret (NFSv4.1 + `sec=sys`), poll 5m |
+| `RecurringJob/backup-daily` | 03:00, task `backup`, group `default`, retain 7 |
+| `RecurringJob/snapshot-daily` | 02:00, task `snapshot`, group `default`, retain 3 |
+
+All five volumes already carry `recurring-job-group.longhorn.io/default:
+enabled`, and new volumes inherit the group from the StorageClass, so the jobs
+cover the cluster without per-volume annotation.
+
+The first pass, 2026-12-07, took a snapshot and backup of every volume:
+
+| Volume | Size | Backup |
+|---|---:|---:|
+| `prometheus-server` | 10 GiB | 455 MB |
+| `mysite-content` (RWX) | 1 GiB | 82 MB |
+| `prometheus-alertmanager` | 2 GiB | 132 MB |
+| `grafana` | 10 GiB | 8.2 GB |
+| `traefik` | 128 MiB | 36 MB |
+
+All reached `Completed` with `Available: true` on the target, and the files are
+in `/srv/nas/longhorn-backups/backupstore/`. Longhorn backups are incremental at
+the block level, so later runs store only changed blocks; the daily size is not
+the full table above.
+
+The restore path was tested, not assumed. A volume was created from the
+`traefik` backup, attached to `kube1`, mounted read-only, and
+`sha256sum acme.json` matched the live volume byte for byte; the test volume was
+then detached and deleted. A backup that lists as `Completed` but cannot be
+mounted is not a backup.
+
+**This is not an offsite copy.** The target is on the same RAID5 as the NAS
+data, in the same room as the cluster. It protects against deleting a PVC,
+losing a Pi's SSD, or a bad upgrade — not against losing the array, the shelf,
+or the house.
+
 ## Monitoring
 
 [`scripts/md-array-health.sh`](../scripts/md-array-health.sh) runs as
@@ -332,15 +560,20 @@ the monitor is the paging path for the array itself.
 
 ## Pending
 
-- Finish the rebuild, run `fsck`, and mount `md127` read-write.
-- Create `/srv/nas`, set ownership, and export it with NFSv4.1 (or Samba) on the
-  LAN only.
-- Configure Longhorn's `BackupTarget` to `nfs://kube5/...` and add recurring
-  snapshot + backup jobs, keeping an offsite copy for critical data.
-- Persist the array: an `ARRAY` line in `mdadm.conf`, an `/etc/fstab` entry with
-  `nofail`, `update-initramfs`, and the stripe-cache/thread tunables.
-- Document kube5 in [hardware.md](hardware.md) health baselines once the
-  rebuild finishes and temperatures under NAS load are known.
+- **An offsite copy of anything irreplaceable.** The Longhorn target is on the
+  same array as the NAS data; it is a rollback point, not disaster recovery.
+  The `/dev/sdb2` reference disk now duplicates what `/srv/nas` holds — keep it
+  shelved until an offsite copy exists; it is the only independent second copy.
+
+- **Drive temperatures under sustained NAS load.** The idle baselines are in
+  [hardware.md](hardware.md). The two long passes so far — the three-hour
+  verification read (24–28 °C) and the 93 GB merge write (26–27 °C) — stayed
+  far below the 45 °C warning threshold; a full backup-day write cycle has not
+  been watched yet.
+
+- **kube5 drive and array health in Prometheus** (tracked in
+  [action-items.md](action-items.md)). The ntfy monitor is the paging path; the
+  dashboards still do not show this node's SMART or `md` state.
 
 ## Safety rules
 

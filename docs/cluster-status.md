@@ -12,11 +12,12 @@ exit criteria), [secrets.md](secrets.md).
 
 This is a point-in-time record of what is actually running.
 
-> **Addendum — 2026-12-06.** A sixth node joined: `kube5`
+> **Addendum — 2026-12-06, updated 2026-12-07.** A sixth node joined: `kube5`
 > (`192.168.0.65`), a Raspberry Pi CM4 with five 4 TB drives in a RAID5. It
 > runs the k3s agent but holds **no Longhorn replicas**; its USB boot disk and
-> node have `allowScheduling: false`. The array (`md127`) is a 2022 ext4 volume
-> recovering before it becomes the NAS export and Longhorn backup target. This
+> node have `allowScheduling: false`. The array (`md127`) rebuilt clean 5/5,
+> passed `fsck`, and now serves the NAS export and Longhorn backup target over
+> NFSv4.1. This
 > does not change the historical tables below (captured 2026-11-16/22); the
 > build and recovery record is [kube5-nas.md](kube5-nas.md). Live cluster:
 > **6/6 nodes `Ready`**, five volumes `healthy`, 15 replicas on `kube1`–`kube4`,
@@ -241,15 +242,20 @@ page, `/whoami` answering behind `PathPrefix(/whoami)`.
 - MetalLB metrics are scraped by an explicit job (`scheme: https`,
   `insecureSkipVerify`, bearer token, port `9120`) — v0.16 removed the plain
   HTTP endpoint and the annotation-based job cannot reach it (see defect #4).
-- Retention 15 days on the 8 GiB PVC; the four Grafana dashboards are now
+- Retention 15 days on the 8 GiB PVC; the five Grafana dashboards are now
   provisioned from git (`cluster/monitoring/dashboards/*.json` via the
   `grafana-dashboards` Application); its `Prometheus` datasource
   (`http://prometheus-server`, proxy, POST, UID `prometheus`) is codified in
   `cluster/monitoring/grafana-values.yaml`.
+- Since 2026-12-08 a `nut-exporter` job adds a 30th target and the *Dramble /
+  UPS* dashboard reports the APC BR1000MS on `dflake-nettop`. NUT on that host
+  also sends power events to ntfy directly, because Prometheus goes down with
+  the cluster. See [ups.md](ups.md).
 - Alertmanager routes all alerts to an ntfy.sh webhook whose full URL is sealed
   in `cluster/secrets/sealed/alertmanager-ntfy.yaml` and mounted via `url_file`.
-  Five rules cover node NotReady, PVC not Bound, Longhorn degraded/faulted and
-  CronJob failure; certificate-expiry alerts are deferred (Traefik's ACME
+  Five cluster rules cover node NotReady, PVC not Bound, Longhorn
+  degraded/faulted and CronJob failure, alongside a UPS group; certificate-expiry
+  alerts are deferred (Traefik's ACME
   certificate is a file on its PVC, not a Kubernetes Secret).
 
 ### Dynamic DNS caveat

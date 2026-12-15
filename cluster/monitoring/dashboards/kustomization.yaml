@@ -23,3 +23,6 @@ configMapGenerator:
 - name: grafana-dashboard-longhorn
   files:
   - dramble-longhorn.json
+- name: grafana-dashboard-ups
+  files:
+  - dramble-ups.json

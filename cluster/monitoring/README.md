@@ -85,11 +85,30 @@ Application, so they cannot drift apart.
 
 ## Alerting
 
-Five rules in `prometheus-values.yaml` (`serverFiles.alerting_rules.yml`) fire
-on: a node not Ready for 5m, a PVC not Bound for 15m, a Longhorn volume
-`degraded` or `faulted` for 5m, and a CronJob whose last schedule has no later
-success for 15m. All route to one receiver, `ntfy`, with `send_resolved: true`,
-grouping by alert name and namespace.
+`prometheus-values.yaml` (`serverFiles.alerting_rules.yml`) holds two groups.
+The cluster group fires on: a node not Ready for 5m, a PVC not Bound for 15m, a
+Longhorn volume `degraded` or `faulted` for 5m, and a CronJob whose last
+schedule has no later success for 15m. The UPS group fires on battery, low
+battery, runtime or charge below the healthy floor, a replace-battery flag,
+overload, abnormal input voltage, and the exporter disappearing. All route to
+one receiver, `ntfy`, with `send_resolved: true`, grouping by alert name and
+namespace.
+
+The UPS is the one power event the cluster cannot report on its own: Prometheus
+and Alertmanager run on `kube3`, so they go down with the cluster. NUT on
+`dflake-nettop` therefore sends its own ntfy message on every power event
+through `ups-notify.sh`. See [../../docs/ups.md](../../docs/ups.md).
+
+## UPS exporter
+
+`manifests/nut-exporter.yaml` runs `druggeri/nut_exporter` as a single-replica
+Deployment pinned to `dflake-nettop` with `hostNetwork: true`, because the UPS
+USB cable is attached to that machine and NUT's `upsd` listens only on
+loopback. The static `nut-exporter` scrape job targets `192.168.0.44:9199` and
+adds `ups=br1000ms` as a label. It is `Recreate`, not `RollingUpdate`: a surge
+pod cannot bind `:9199` while the old one holds it under `hostNetwork`. The
+nettop is tainted control-plane, so the pod carries the matching toleration.
+`dramble-ups.json` is the dashboard; it is provisioned like the others.
 
 The ntfy.sh topic is **not in git**. It is the `url` key of the SealedSecret
 `../secrets/sealed/alertmanager-ntfy.yaml`, unsealed into Secret

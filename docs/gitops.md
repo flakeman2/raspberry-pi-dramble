@@ -286,7 +286,8 @@ The floating-image issue is closed: workloads are pinned to `nginx:1.31.8`,
   and no `ServerSideApply`; MetalLB set the precedent on 2026-11-18 with
   `prune` proven safe by listing what Argo tracks.
 - **Sealed Secrets over SOPS** (2026-11-17), see [Secrets](#secrets).
-- **No off-cluster Longhorn backup** (2026-11-18): three replicas cover node
-  loss; cluster-wide loss is accepted, and every PVC holds regenerable or
-  git-backed data. See
-  [action-items.md](action-items.md#10-backups--state-files-done-longhorn-deliberately-not-backed-up).
+- **Longhorn backup target on kube5, still not offsite** (decided 2026-11-18,
+  target configured 2026-12-07): three replicas cover node loss; kube5's array
+  now covers a rebuilt cluster, and a house-wide loss is accepted unless an
+  offsite copy is added. See
+  [action-items.md](action-items.md#10-backups--state-files-done-longhorn-now-backed-up-on-kube5).

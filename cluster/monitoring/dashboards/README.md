@@ -1,6 +1,6 @@
 # Grafana dashboards
 
-Four dashboards, authored in this repository rather than imported from a URL:
+Five dashboards, authored in this repository rather than imported from a URL:
 
 | File | Dashboard | Data source |
 |---|---|---|
@@ -8,6 +8,7 @@ Four dashboards, authored in this repository rather than imported from a URL:
 | `dramble-nodes.json` | Nodes | node-exporter |
 | `dramble-traefik.json` | Traefik | Traefik `/metrics` |
 | `dramble-longhorn.json` | Longhorn | `longhorn-metrics` scrape job |
+| `dramble-ups.json` | UPS | `nut-exporter` scrape job |
 
 All panels use the provisioned Prometheus datasource with UID `prometheus`,
 declared in `../grafana-values.yaml`. No Grafana content lives only in the
