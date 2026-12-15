@@ -23,7 +23,7 @@ Migration notes per component are in
 | Directory | Component | Source | Notes |
 |---|---|---|---|
 | `metallb/` | MetalLB 0.16.2 | vendored native manifest + `metallb.io` CRs | Already migrated in this repo (2026-11-14): `IPAddressPool` + `L2Advertisement` replace the old ConfigMap; keep the `.201–.250` pool and Traefik's `.201` |
-| `longhorn/` | Longhorn 1.13.0 | **vendored** manifest (`cluster/longhorn/longhorn-v1.13.0.yaml`), not a Helm chart | `prune: false`, no `ServerSideApply` (see the comments in its `application.yaml`); verify replicas healthy between minors; keep `default-replica-count: 3`. Verified byte-identical to live with `kubectl diff` before committing |
+| `longhorn/` | Longhorn 1.13.1 | **vendored** manifest (`cluster/longhorn/longhorn-v1.13.1.yaml`), not a Helm chart | `prune: false`, no `ServerSideApply` (see the comments in its `application.yaml`); verify replicas healthy between minors; keep `default-replica-count: 3`. Every version change is reviewed as a `kubectl diff` before it is committed |
 | `traefik/` | Traefik 3.7.19, chart `42.4.1` | Helm chart | CRs already rewritten to `traefik.io`; keep the ACME TLS-ALPN resolver `letsencrypt`, the 128Mi `acme.json` PVC, and the `.201` annotation |
 | `monitoring/` | Prometheus 3.16.0 (chart `29.47.2`), Grafana 13.3.1 (chart `14.5.0`) | Helm charts, Grafana from the `grafana-community` repo | Datasource and four dashboards are codified (`grafana-values.yaml` and the `grafana-dashboards` app); start from empty volumes |
 | `metrics-server/` | metrics-server | bundled with k3s | Nothing to install; confirm `kubectl top` works after the upgrade |

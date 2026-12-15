@@ -5,7 +5,7 @@ reproduces the stack pinned in this repository:
 
 - k3s `v1.36.6+k3s1`, single server
 - MetalLB `0.16.2` (vendored native manifest + `IPAddressPool`/`L2Advertisement` CRs)
-- Longhorn `1.13.0`
+- Longhorn `1.13.1`
 - Traefik chart `42.4.1` (app `v3.7.19`) with ACME
 - Prometheus chart `29.47.2` (app `3.16.0`)
 - Grafana chart `14.5.0` (app `13.3.1`), from the `grafana-community` Helm repo

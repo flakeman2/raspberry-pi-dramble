@@ -50,7 +50,7 @@ The three disabled components are replaced by explicit add-ons:
 | Disabled k3s component | Replacement |
 |---|---|
 | `servicelb` (Klipper) | MetalLB 0.16.2 |
-| `local-storage` | Longhorn 1.13.0 |
+| `local-storage` | Longhorn 1.13.1 |
 | bundled `traefik` | Traefik Helm chart 42.4.1 |
 
 k3s still manages these add-ons in `kube-system`: `ccm`, `coredns` (k3s-bundled),
@@ -135,7 +135,7 @@ so no password appears in the command line.
 
 ## Storage
 
-Longhorn 1.13.0 provides the `longhorn` default StorageClass with 3 replicas.
+Longhorn 1.13.1 provides the `longhorn` default StorageClass with 3 replicas.
 
 | PVC | Namespace | Size | Mode | Consumer |
 |---|---|---|---|---|

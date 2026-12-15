@@ -27,7 +27,7 @@ kubectl kustomize cluster/monitoring/dashboards
 Every PromQL expression in the cluster, nodes and Traefik dashboards was
 checked against live Prometheus before it was committed. The Longhorn
 expressions use the metric names and label semantics from Longhorn 1.13's
-[metrics reference](https://longhorn.io/docs/1.13.0/monitoring/metrics/):
+[metrics reference](https://longhorn.io/docs/1.13.1/monitoring/metrics/):
 `longhorn_volume_robustness` carries a `state` label with value `1` only for the
 current state, and `longhorn_volume_actual_size_bytes` is reported **per
 replica**, so volume counts are deduplicated with `count by(...)` and used

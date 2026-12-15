@@ -8,7 +8,7 @@ app-of-apps then reconciles the Applications that consume these paths.
 |---|---|
 | `namespaces.yaml` | All application namespaces |
 | `metallb/` | MetalLB 0.16.2 upstream native manifest + `IPAddressPool`/`L2Advertisement` CRs |
-| `longhorn/` | Longhorn 1.13.0 | **vendored** manifest `longhorn-v1.13.0.yaml` + install notes |
+| `longhorn/` | Longhorn 1.13.1 | **vendored** manifest `longhorn-v1.13.1.yaml` + install notes |
 | `traefik/` | Helm values, TLSOption, Middlewares, IngressRoutes |
 | `monitoring/` | Prometheus and Grafana Helm values, alert rules, scrape jobs and dashboards |
 | `dns/` | Dynamic DNS CronJobs |
