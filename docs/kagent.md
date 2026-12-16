@@ -1,11 +1,13 @@
 # kagent 1.0 + Agent Substrate
 
-**Status (2026-12-06): manifests staged, nothing deployed.** The Applications in
-`gitops/addons/kagent/` are deliberately not registered in
-`gitops/kustomization.yaml`. Everything here was validated by rendering the
-pinned charts with our values and by `kubeconform`, **not** by running it: the
-blocker is Kubernetes 1.37, which is itself blocked on Longhorn 1.13.1 — see
-[upgrade.md](upgrade.md).
+**Status (2026-12-15): prerequisites met; manifests staged, nothing deployed.**
+The cluster now runs k3s `v1.37.3+k3s1` (hopped 2026-12-15, see
+[upgrade.md](upgrade.md)) and Longhorn `1.13.1`, and
+`podcertificaterequests` / `clustertrustbundles` are live at
+`certificates.k8s.io/v1` — the floor this page was waiting on. The Applications
+in `gitops/addons/kagent/` are still deliberately unregistered; everything
+below remains render-validated rather than run-validated until the waves are
+synced by hand.
 
 This installs kagent `1.0.1` and Agent Substrate `1.0.0` with GitOps, and runs
 the [`kagent-coach`](https://github.com/adamgordonbell/kagent-coach) app on top,
@@ -23,8 +25,10 @@ its pods project those volume sources directly. On 1.36 the API server rejects
 them (`unknown field "podCertificate"`), so there is no partial or degraded way
 to install this early.
 
-kagent itself stays an orchestrator: the model is **OpenRouter**
-(`https://openrouter.ai/api/v1`) through an OpenAI-compatible `ModelConfig`.
+kagent itself stays an orchestrator: the model is any **OpenAI-compatible
+endpoint** wired through a `ModelConfig` (`baseUrl`, `apiKey`, model string).
+**OpenRouter** (`https://openrouter.ai/api/v1`) is the default choice, not a
+requirement — swapping providers is one git edit plus a new secret.
 No LLM runs on the cluster, and nothing here uses the Coral Edge TPU — it can
 only execute fully INT8-quantized, Edge-TPU-compiled TFLite CNNs, and kagent has
 no Coral provider.
@@ -100,10 +104,11 @@ of its own — the six Valkey claims a 0.x install would have added are gone.
 CPU/memory: the controller asks for 100m/256Mi, PostgreSQL 250m/256Mi, RustFS
 50m/256Mi, plus the Substrate control plane and one privileged `atelet` per
 agent node. Actors are scheduled by Substrate onto WorkerPools, so they can land
-on any schedulable node; the control plane is tainted `NoSchedule`. **Do not
-install this while kube5's `md127` recovery is running** ([kube5-nas.md](kube5-nas.md))
-— that rebuild already saturates the node, and a suspended/resuming actor would
-compete with it.
+on any schedulable node; the control plane is tainted `NoSchedule`. kube5's `md127` is
+recovered and scrubbed clean ([kube5-nas.md](kube5-nas.md)), but the rule
+stands in spirit: **do not install while the array is under heavy I/O** — a
+monthly `mdcheck` burst or a large sync competes with a suspended/resuming
+actor for the same disk.
 
 ## Install (only after the 1.37 hop)
 
@@ -158,8 +163,10 @@ kubectl api-resources --api-group=certificates.k8s.io
 
 Porting the manifests is not enough. The coach was written against kagent
 0.10.x, and three things it does no longer exist in 1.0. These are changes to
-the **app source** (a fork of `adamgordonbell/kagent-coach`), not to this
-repository, and they are the remaining blocker for actually running it:
+the **app source** — the fork at **`github.com/flakeman2/kagent-coach`**, not
+this repository — and they are the remaining blocker for actually running it.
+Ignore the fork's `infra/` (the Pulumi program these manifests replace) and
+its `justfile` (a k3d local-demo harness); plain commands throughout:
 
 | Change | Why | Where |
 |---|---|---|
@@ -212,7 +219,9 @@ our RustFS allow-list are real isolation, not comments. Two consequences:
 ## Backups and upgrades
 
 - Add `kagent-postgresql` and `rustfs-data` to the Longhorn recurring backup
-  jobs once the kube5 NFS backup target exists ([kube5-nas.md](kube5-nas.md)).
+  jobs at install time — the kube5 NFS target exists and is verified
+  ([kube5-nas.md](kube5-nas.md)). Both PVCs need the recurring-job group
+  label; a fresh volume is not picked up automatically.
   The PostgreSQL volume holds every session and the coach's history; RustFS
   holds the snapshots actors resume from.
 - Upgrading: bump the chart versions in `gitops/addons/kagent/`, re-render each
