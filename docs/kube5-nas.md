@@ -31,7 +31,7 @@ rebuilt array has not yet had a full-surface `repair` pass — see
 | Cooling | Two push-pull fans; target < 45 °C per drive |
 | Network | Interceptor 4 × GbE (managed RTL8367RB switch); one port used, `192.168.0.65/24` |
 | OS | Ubuntu Server 26.04.1 LTS (raspi), kernel `7.0.0-1024-raspi` |
-| k3s | `v1.36.6+k3s1` agent |
+| k3s | `v1.37.3+k3s1` agent |
 
 ### Why direct-connected drives, not a backplane
 

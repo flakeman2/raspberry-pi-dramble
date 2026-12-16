@@ -8,13 +8,13 @@
 # its disk. NETTOP_IP overrides the TLS SAN if the server is re-addressed.
 #
 # Pin K3S_VERSION to reproduce the live cluster. The target stack is
-# v1.36.6+k3s1 — the newest minor that both Longhorn 1.13 (1.33-1.36) and
-# Argo CD 3.6 (1.34-1.37) support together. See docs/upgrade.md for the full
+# v1.37.3+k3s1 — inside the tested range of both Longhorn 1.13.1 (1.34-1.37)
+# and Argo CD 3.6 (1.34-1.37). See docs/upgrade.md for the full
 # component matrix; bump this only alongside the add-on pins in
 # scripts/install-addons.sh.
 set -euo pipefail
 
-K3S_VERSION="${K3S_VERSION:-v1.36.6+k3s1}"
+K3S_VERSION="${K3S_VERSION:-v1.37.3+k3s1}"
 NETTOP_IP="${NETTOP_IP:-192.168.0.44}"
 
 if [ "$(id -u)" -ne 0 ]; then

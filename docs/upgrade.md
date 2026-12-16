@@ -22,12 +22,12 @@ This page covers every component, the order, the gates between steps, and the
 choice between upgrading in place and rebuilding. Argo CD adoption is sequenced
 after this work; see [gitops.md](gitops.md).
 
-The rebuild below is history. The **next** hop — k3s `v1.37.3+k3s1`, needed for
-kagent 1.0's Agent Substrate — is planned in
-[Next hop: Kubernetes 1.37](#next-hop-kubernetes-137-planned) at the bottom of
-this page. Its gate was Longhorn 1.13.1, **released 2026-12-15**; the vendored
-upgrade is the Longhorn step of that plan, so the k3s pin can move once the
-volumes verify healthy on 1.13.1.
+The rebuild below is history. The hop it was gating — k3s `v1.37.3+k3s1`,
+needed for kagent 1.0's Agent Substrate — was **executed 2026-12-15**:
+Longhorn 1.13.1 first, then the server and five agents one at a time, all five
+volumes healthy throughout. The record is in
+[Next hop: Kubernetes 1.37](#next-hop-kubernetes-137-executed-2026-12-15) at
+the bottom of this page.
 
 ## Target versions
 
@@ -350,7 +350,7 @@ change. This alone can force a reimage, which is another argument for Path A.
    [cluster-status.md](cluster-status.md).
 4. Then start the Argo CD rollout in [gitops.md](gitops.md), phase 1.
 
-## Next hop: Kubernetes 1.37 (planned)
+## Next hop: Kubernetes 1.37 (executed 2026-12-15)
 
 **Status (2026-12-06): blocked on Longhorn 1.13.1. Nothing below has been
 applied, and no pin in `scripts/` has moved.** This is one minor hop on a
@@ -365,7 +365,8 @@ kagent 1.0 runs its agents on **Agent Substrate**, whose charts project
 `certificates.k8s.io/v1` APIs, GA in **Kubernetes 1.37**; kagent's own install
 precondition is 1.37+. On 1.36 the API server rejects the pod spec outright
 (`unknown field "podCertificate"`), so this is a hard floor, not a preference —
-there is no way to run Substrate 1.0.0 on the current `v1.36.6+k3s1`.
+there was no way to run Substrate 1.0.0 on `v1.36.6+k3s1` — which is why
+this hop happened; the cluster has run `v1.37.3+k3s1` since 2026-12-15.
 
 ### Target versions for this hop
 
@@ -458,6 +459,19 @@ patch release restarts the managers and instance-managers; expect a few minutes
 of pod churn, not a volume rebuild.
 
 ### Step 2 — k3s 1.37.3
+
+**Executed 2026-12-15**, exactly as written below. The snapshot shipped to the
+workstation at 16:56 (`k3s-2026-12-15.tar.gz`, hash verified on both legs);
+the server restarted at 16:57 with its flags preserved. Each agent: drain,
+`install-agent.sh` with `K3S_VERSION=v1.37.3+k3s1`, uncordon, then a Longhorn
+gate before the next node. The instance-manager PDBs held each eviction for a
+few retries and then released on their own — the protection working as
+designed, no `--force` anywhere. Worst gate was 200 s at kube4, whose replicas
+rebuilt from scratch; no volume ever dropped below two live replicas. After
+the last agent, the volume engines were rotated to 1.13.1 by setting
+`concurrent-automatic-engine-upgrade-per-node-limit=1` — a live upgrade that
+moved all 25 references in 60 s without dropping a volume. Post-hop: 6/6 nodes
+`v1.37.3+k3s1`, 5/5 volumes `healthy`, 17 Argo applications Synced/Healthy.
 
 Pre-flight, all mandatory:
 
