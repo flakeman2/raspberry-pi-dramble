@@ -33,7 +33,8 @@ spec:
   # `kubectl diff -f cluster/longhorn/longhorn-v1.13.0.yaml` exited 0 with
   # zero output, the same check that validated it when it was committed. So
   # the expected Argo diff is Argo's own tracking-id annotations and nothing
-  # else — 62 of them.
+  # else — 62 of them. The v1.13.1 upgrade went through the same diff review
+  # in its PR; after the sync the manifest is again identical to live.
 
   # ---------------------------------------------------------------------------
   # prune: FALSE, deliberately. This is the one addon where enabling it would

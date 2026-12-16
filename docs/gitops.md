@@ -26,8 +26,8 @@ projects, and preview environments. Four 4 GB Pis do not have the headroom.
 ## Prerequisite: the Kubernetes upgrade
 
 **Status: met 2026-11-16.** Argo CD 3.6 (2026-11-04) is tested against
-Kubernetes **1.34–1.37**. The cluster now runs k3s **`v1.36.6+k3s1`** (rebuilt
-2026-11-15) — inside that range. Before the rebuild it ran k3s **1.22.5**, EOL
+Kubernetes **1.34–1.37**. The cluster now runs k3s **`v1.37.3+k3s1`** (rebuilt
+2026-11-15, hopped from 1.36.6 on 2026-12-15) — inside that range. Before the rebuild it ran k3s **1.22.5**, EOL
 since 2022, which is exactly why the upgrade had to come first: pinning a
 2022-era Argo CD release would have put an unmaintained controller in charge of
 reconciliation.
@@ -37,7 +37,7 @@ repository before the rebuild:
 
 | Component | Was (until the 2026-11-15 rebuild) | What capped it | Now |
 |---|---|---|---|
-| Longhorn | 1.2.3 | Supported k8s only through ~1.24; step through minors | `1.13.0` (tested 1.33–1.36) |
+| Longhorn | 1.2.3 | Supported k8s only through ~1.24; step through minors | `1.13.1` (release notes: k8s ≥1.34, v1.37-aware) |
 | MetalLB | 0.11.0 | ConfigMap address pool; 0.13+ requires `IPAddressPool` CRs | `0.16.2` with `IPAddressPool` + `L2Advertisement` |
 | Traefik | 2.5.6 | Manifests used `traefik.containo.us`; Traefik 3 dropped that group | `3.7.19`, chart `42.4.1`, `traefik.io` CRs |
 

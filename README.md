@@ -36,9 +36,9 @@ pull requests are no longer opened against it. See
 
 | | |
 |---|---|
-| Distribution | k3s `v1.36.6+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
+| Distribution | k3s `v1.37.3+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
 | Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × CM4 NAS node `kube5` + 1 × x86_64 `dflake-nettop` (tainted server) |
-| Storage | Longhorn `1.13.0`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
+| Storage | Longhorn `1.13.1`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
 | NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), NFSv4.1 export and Longhorn backup target |
 | Load balancer | MetalLB `0.16.2`, L2 pool `192.168.0.201–192.168.0.250` |
 | Ingress | Traefik `3.7.19` (chart `42.4.1`) at `192.168.0.201` — unchanged by the control-plane move |
@@ -54,7 +54,7 @@ pull requests are no longer opened against it. See
 > in [docs/cluster-status.md](docs/cluster-status.md), and the plan they came
 > from is [docs/upgrade.md](docs/upgrade.md).
 
-> **Status:** six nodes `Ready` on k3s `v1.36.6+k3s1` (Ubuntu 26.04.1),
+> **Status:** six nodes `Ready` on k3s `v1.37.3+k3s1` (Ubuntu 26.04.1),
 > all five volumes `healthy` with 15 replicas, **all fourteen public hostnames
 > serving valid Let's Encrypt certificates** (7 certificates), Prometheus **29
 > targets / 0 down**. The frozen 2021 stack was retired by a full rebuild on
@@ -65,8 +65,9 @@ pull requests are no longer opened against it. See
 > 2026-12-06 as a CM4 NAS node; its five-drive RAID5 rebuilt clean 5/5, passed
 > `fsck`, and on 2026-12-07 is mounted, exported over NFSv4.1, and serving as
 > the Longhorn backup target (`BackupTarget/default`, daily snapshot and backup
-> jobs, one verified restore), and its 2022 user data verified byte-for-byte
-> against a read-only reference (0 mismatches over 350.5 GB)
+> jobs, one verified restore); its 2022 user data verified byte-for-byte against
+> a read-only reference, and the NAS then refreshed to that reference's 2026
+> state (93 GB merged; nothing on the disk is missing from the NAS)
 > ([docs/kube5-nas.md](docs/kube5-nas.md)). Argo CD reconciles the
 > cluster from `dev` (root + 16 children), with sealed secrets, Grafana
 > dashboards, NetworkPolicies and PDBs in place. The blog post editor API is

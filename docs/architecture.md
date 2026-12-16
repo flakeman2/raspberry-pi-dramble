@@ -38,7 +38,7 @@ no Ansible.
 | Server | `dflake-nettop` (192.168.0.44, x86_64) only — **tainted** `node-role.kubernetes.io/control-plane=true:NoSchedule` |
 | Agents | `kube1`–`kube4` (192.168.0.61–.64, Raspberry Pi 4), `kube5` (192.168.0.65, CM4 NAS node) |
 | Datastore | embedded SQLite/kine at `/var/lib/rancher/k3s/server/db/state.db`, restored from kube1 on 2026-11-21 |
-| k3s version | `v1.36.6+k3s1` |
+| k3s version | `v1.37.3+k3s1` |
 | Server flags | `--disable servicelb --disable local-storage --disable traefik` |
 
 `192.168.0.201` is a MetalLB address announced by the Pis, not the API endpoint;
@@ -50,7 +50,7 @@ The three disabled components are replaced by explicit add-ons:
 | Disabled k3s component | Replacement |
 |---|---|
 | `servicelb` (Klipper) | MetalLB 0.16.2 |
-| `local-storage` | Longhorn 1.13.0 |
+| `local-storage` | Longhorn 1.13.1 |
 | bundled `traefik` | Traefik Helm chart 42.4.1 |
 
 k3s still manages these add-ons in `kube-system`: `ccm`, `coredns` (k3s-bundled),
@@ -135,7 +135,7 @@ so no password appears in the command line.
 
 ## Storage
 
-Longhorn 1.13.0 provides the `longhorn` default StorageClass with 3 replicas.
+Longhorn 1.13.1 provides the `longhorn` default StorageClass with 3 replicas.
 
 | PVC | Namespace | Size | Mode | Consumer |
 |---|---|---|---|---|

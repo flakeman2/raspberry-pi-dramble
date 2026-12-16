@@ -566,9 +566,12 @@ Longhorn backup target. Full record: [kube5-nas.md](kube5-nas.md).
   with a resolved notice when a condition clears.
 - **Done:** rebuild, `fsck -f`, read-write mount, NFSv4.1 export, the Longhorn
   `BackupTarget` with daily snapshot/backup jobs and a verified restore, boot
-  persistence, the ntfy monitor, and the reference verification.
-- **Still open:** an optional read-only `check` (parity only), `/srv/nas` drive
-  health in Prometheus, and an offsite copy of anything irreplaceable.
+  persistence, the ntfy monitor, the reference verification, the merge of the
+  reference's 2026 home content — 93 GB, 0 reference-only files remain — and
+  the full-surface parity scrub, `mismatch_cnt` 0 (2026-12-09 → 12-11); see
+  [kube5-nas.md](kube5-nas.md#verification-against-the-2022-reference).
+- **Still open:** `/srv/nas` drive health in Prometheus, and an offsite copy of
+  anything irreplaceable.
 
 ### 19. UPS monitoring and automatic cluster shutdown — monitoring done 2026-12-08, full test pending
 
