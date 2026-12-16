@@ -1,0 +1,30 @@
+
+# The kagent controller, UI, default Harnesses and the Substrate WorkerPool.
+# The default ModelConfig reads kagent-openrouter; agents created in the UI
+# use it, the coach uses its own.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kagent
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: kagent
+  sources:
+  - repoURL: ghcr.io/kagent-dev/kagent/helm
+    chart: kagent
+    targetRevision: 1.0.1
+    helm:
+      releaseName: kagent
+      valueFiles:
+      - $values/cluster/kagent/values/kagent.yaml
+  - repoURL: https://github.com/flakeman2/raspberry-pi-dramble.git
+    targetRevision: dev
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kagent
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false

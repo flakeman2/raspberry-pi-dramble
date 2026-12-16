@@ -1,0 +1,85 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: morning-checkin
+  namespace: coach
+spec:
+  schedule: 30 6 * * *
+  timeZone: America/Denver
+  # A missed slot still runs within three hours, then is skipped.
+  startingDeadlineSeconds: 10800
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      # A retry after a successful post would send the check-in twice.
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 259200
+      template:
+        spec:
+          restartPolicy: Never
+          # Same certificate identity as the Deployment — see serviceaccount.yaml.
+          serviceAccountName: coach
+          containers:
+            - name: checkin
+              image: ghcr.io/flakeman2/kagent-coach:v1.0.0
+              imagePullPolicy: IfNotPresent
+              args: ["send-event", "morning"]
+              envFrom:
+                - secretRef:
+                    name: coach-db
+              env:
+                # kagent 1.0 replaces the 0.x /api/a2a/ prefix with /agents/.
+                # TODO(verify): The v1.0.0 image must send A2A-Version: 1.0;
+                # the 0.10 source client did not set that required header.
+                - name: COACH_A2A_URL
+                  value: http://kagent-controller.kagent:8083/agents/kagent/coach
+                # TODO(verify): kagent 1.0 Session contextIds are existing UUIDs.
+                # Confirm the image resolves this alias, or substitute the Session UUID.
+                - name: COACH_SESSION
+                  value: athlete
+                - name: ATHLETE_TZ
+                  value: America/Denver
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 96Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: events
+                  mountPath: /prompts/events
+                  readOnly: true
+                - name: seed
+                  mountPath: /seed
+                  readOnly: true
+                - name: postgres-client-certificate
+                  mountPath: /run/postgres.podcert.ate.dev
+                  readOnly: true
+                - name: postgres-cluster-trust
+                  mountPath: /run/servicedns.podcert.ate.dev
+                  readOnly: true
+          volumes:
+            - name: events
+              configMap:
+                name: coach-events
+            - name: seed
+              configMap:
+                name: workspace-seed
+            - name: postgres-client-certificate
+              projected:
+                sources:
+                  - podCertificate:
+                      signerName: postgres.podcert.ate.dev/identity
+                      keyType: ECDSAP256
+                      credentialBundlePath: coach_user.pem
+                      userAnnotations:
+                        postgres.podcert.ate.dev/username: coach_user
+            - name: postgres-cluster-trust
+              projected:
+                sources:
+                  - clusterTrustBundle:
+                      signerName: servicedns.podcert.ate.dev/identity
+                      labelSelector:
+                        matchLabels:
+                          podcert.ate.dev/canarying: live
+                      path: trust-bundle.pem

@@ -1,0 +1,24 @@
+
+# The database kagent, Substrate and the coach share. After this syncs and
+# the pod is Ready, run scripts/setup-kagent-database.sh once: the charts do
+# not create their own roles or schemas, and the controller crashes without them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kagent-postgres
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: kagent
+  source:
+    repoURL: https://github.com/flakeman2/raspberry-pi-dramble.git
+    targetRevision: dev
+    path: cluster/kagent/postgres
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kagent
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace=false
+

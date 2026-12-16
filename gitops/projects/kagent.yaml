@@ -1,0 +1,77 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: kagent
+  namespace: argocd
+  annotations:
+    # Same wave as projects/default.yaml: the project has to exist before any
+    # Application that uses it.
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: kagent 1.0 + Agent Substrate + the coach (docs/kagent.md)
+
+  # A separate project rather than more entries in `dramble`, for two reasons:
+  #
+  # 1. The `substrate-atelet` chart ships a ResourceQuota
+  #    (`atelet-critical-pods`, scoping only system-node/cluster-critical pods
+  #    to 1024). `dramble` blacklists ResourceQuota and LimitRange outright, and
+  #    that guard is worth keeping for first-party workloads — so the third-party
+  #    subsystem that legitimately needs a quota gets its own project instead of
+  #    the guard being deleted for everything.
+  # 2. kagent pulls charts from two public OCI registries. Widening `dramble`'s
+  #    pinned sourceRepos would let any first-party Application fetch from them
+  #    too; here only the kagent Applications can.
+  sourceRepos:
+    - https://github.com/flakeman2/raspberry-pi-dramble.git
+    # Argo CD reads these as OCI Helm repositories. No `oci://` prefix, and no
+    # repository secret: the charts are public.
+    - ghcr.io/kagent-dev/kagent/helm
+    - ghcr.io/kagent-dev/substrate/helm
+
+  # Deliberately not `*`: this project can only ever touch its own four
+  # namespaces. Anything that renders into another namespace is rejected.
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kagent
+    - server: https://kubernetes.default.svc
+      namespace: ate-system
+    - server: https://kubernetes.default.svc
+      namespace: podcertificate-controller-system
+    - server: https://kubernetes.default.svc
+      namespace: coach
+
+  # Derived by rendering all four charts at their pinned versions with
+  # cluster/kagent/values/*.yaml and listing every cluster-scoped kind:
+  #
+  #   kagent-crds        CustomResourceDefinition (8)
+  #   substrate-crds     CustomResourceDefinition (3)
+  #   kagent             ClusterRole (3), ClusterRoleBinding (3)
+  #   substrate          ClusterRole (3), ClusterRoleBinding (3),
+  #                      ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding
+  #   substrate-atelet   ClusterRole, ClusterRoleBinding
+  #   substrate-podcert  ClusterRole, ClusterRoleBinding
+  #   prereqs            Namespace
+  #
+  # No ClusterTrustBundle, RuntimeClass or PriorityClass is applied by Argo CD:
+  # trust bundles are written at runtime by the podcert controller, and gVisor
+  # sandboxing is expressed through SandboxConfig, not a RuntimeClass object.
+  # Re-derive this list after any chart version bump, the same way.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicy
+    - group: admissionregistration.k8s.io
+      kind: ValidatingAdmissionPolicyBinding
+
+  # LimitRange stays denied (same reasoning as in `dramble`); ResourceQuota is
+  # allowed solely for the atelet critical-pods quota described above.
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: LimitRange

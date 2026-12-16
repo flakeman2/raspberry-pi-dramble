@@ -1,0 +1,37 @@
+# Values for the `substrate-atelet` Helm release (chart
+# oci://ghcr.io/kagent-dev/substrate/helm/substrate-atelet, 1.0.0).
+#
+# atelet is the privileged node agent that starts Workers, so this is a
+# DaemonSet over every schedulable node. Sync it before the `substrate` release
+# and wait for the rollout, exactly as `kagent install` does.
+#
+# This release cannot read the `substrate` release's object-store settings, so
+# they are repeated here — including the endpoint of the RustFS we run
+# ourselves, and the SealedSecret holding its keys.
+objectStore:
+  backend: s3
+  endpoint: http://rustfs.ate-system.svc:9000
+  region: us-east-1
+  pathStyle: true
+  credentialsSecret: kagent-rustfs-credentials
+
+ateApi:
+  authorization:
+    bootstrapOwners:
+    - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+    - system:serviceaccount:ate-system:ate-client
+
+atenetRouter:
+  ingressAllowedSPIFFEIDs:
+  - spiffe://cluster.local/ns/kagent/sa/kagent-controller
+
+credentialProvider:
+  namespacePolicies:
+  - allowedNamespaces:
+    - kagent
+    atespace: kagent
+
+# Must match the substrate release's preview list exactly.
+preview:
+- PerTemplateSnapshotLocation
+- GoldenEgressPolicy

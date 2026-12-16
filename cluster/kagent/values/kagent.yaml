@@ -1,0 +1,79 @@
+# Values for the `kagent` Helm release (chart oci://ghcr.io/kagent-dev/kagent/helm/kagent, 1.0.1).
+# Applied by gitops/addons/kagent/application-kagent.yaml, not by `helm` directly.
+#
+# Derived from `kagent install --dry-run`'s export, with three changes:
+#   1. providers.openAI points at OpenRouter through a SealedSecret instead of
+#      passing the key as a plaintext value (the export used
+#      `--set-file providers.openAI.apiKey=...`, which cannot live in git);
+#   2. controller resources are sized for Pi-class nodes;
+#   3. no demo agents or bundled tool servers are enabled.
+#
+# Database connection strings come from cluster/kagent/postgres/connection-secrets.yaml,
+# whose names are already the chart defaults, so no database.*SecretRef overrides.
+config:
+  server:
+    grpcReflection: true
+    # auth.mode stays at the chart default `insecure`: the UI and controller
+    # Service are ClusterIP-only and reached with `kubectl port-forward`.
+    # Do not put an IngressRoute in front of them without setting auth first.
+  substrate:
+    apiEndpoint: dns:///api.ate-system.svc:443
+    routerUrl: https://atenet-router.ate-system.svc:443
+  sessions:
+    # The coach is ONE long-lived session: its compacted history is its memory.
+    # The chart default of 604800s would quietly throw that away after a week
+    # idle. A year, rather than 0s, because upstream does not document 0 as
+    # "never expires" — confirm before relying on a shorter or zero value.
+    idleTtl: 31536000s
+  runtimeDefaults:
+    # Per-agent runtime limits, the 1.0 replacement for the 0.10 Agent's
+    # `declarative.deployment.resources` (100m/300Mi requests, 2 CPU/640Mi
+    # limits). v1alpha3 has no per-Agent resources field, so this is global.
+    cpu: "2"
+    memory: 640Mi
+
+controller:
+  # Projects the pod-identity PodCertificate and the service-dns trust bundle
+  # the controller needs to call the Substrate API over mTLS.
+  substrateClientCertificate:
+    enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+database:
+  postgres:
+    # Client-certificate login (kagent_owner_user / kagent_readwrite_user),
+    # issued by the substrate-podcert controller. No passwords exist.
+    clientCertificate:
+      enabled: true
+    # vectorEnabled stays false (chart default): the coach's long-term memory
+    # is ADK compaction in ordinary tables, not pgvector. Enabling it needs a
+    # pgvector Postgres image in cluster/kagent/postgres/postgres.yaml.
+
+harnesses:
+  # Creates kagent-default / codex-default / claude-default. The coach uses its
+  # own Harness (cluster/kagent/coach/harness.yaml) because it sets compaction.
+  enabled: true
+
+substrateWorkerPool:
+  create: true
+  workerImage: ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.0.0
+
+providers:
+  default: openAI
+  openAI:
+    provider: OpenAI
+    model: z-ai/glm-5.3-flash
+    apiKeySecretRef: kagent-openrouter
+    apiKeySecretKey: OPENROUTER_API_KEY
+    config:
+      baseUrl: https://openrouter.ai/api/v1
+    # This generates only the *default* ModelConfig, used by agents created in
+    # the UI. The coach's own ModelConfig is cluster/kagent/coach/modelconfig.yaml
+    # (same Secret, plus a timeout and an identifying header). Never set
+    # `apiKey:` here — that is the plaintext path the CLI export used.
