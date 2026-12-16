@@ -88,21 +88,21 @@ it — `mysite-content` is RWX.
 
 ## Headline
 
-- Five `Ready` nodes on **k3s `v1.36.6+k3s1`** / Ubuntu 26.04.1 / containerd
-  `2.3.7-k3s1.36`, **no pressure conditions**, no failing APIServices.
+- Six `Ready` nodes on **k3s `v1.37.3+k3s1`** / Ubuntu 26.04.1 / containerd
+  `2.3.7-k3s1`, **no pressure conditions**, no failing APIServices.
 - The stack is **fully supported** and matches the repository pins exactly.
-- **66 workload pods**, all `Running` or `Completed` — nothing pending, nothing
-  crash-looping (68 including two completed Job pods).
+- **81 workload pods**, all `Running` or `Completed` — nothing pending,
+  nothing crash-looping.
 - Public HTTPS works on all fourteen hostnames; the landing page content is
   byte-identical to git; the blog serves image
-  `flakeman2/jekyll:sha-732b174` with the post `/dramble_wiped_and_rebuilt/`
+  `flakeman2/jekyll:sha-1822407` with the post `/dramble_wiped_and_rebuilt/`
   live.
 
 ## Versions
 
 | Component | Version | Installed via |
 |---|---|---|
-| k3s | `v1.36.6+k3s1` | `scripts/install-server.sh` / `install-agent.sh` |
+| k3s | `v1.37.3+k3s1` | `scripts/install-server.sh` / `install-agent.sh` |
 | Longhorn | `1.13.1` | upstream `deploy/longhorn.yaml` |
 | MetalLB | `0.16.2` | vendored native manifest + `IPAddressPool`/`L2Advertisement` |
 | Traefik | chart `42.4.1` / app `v3.7.19` | Helm release `traefik` |
@@ -156,13 +156,13 @@ No under-voltage or thermal throttling on any node.
 | monitoring | `prometheus-prometheus-node-exporter` (DaemonSet) | 5/5 | chart defaults |
 | monitoring | `grafana` | 1/1 | `docker.io/grafana/grafana:13.3.1-distroless`, strategy **`Recreate`** |
 | mysite-nginx | `mysite-nginx` | 1/1 | `nginx:1.31.8` |
-| jekyll | `jekyll-website` | 3/3 | `flakeman2/jekyll:sha-732b174` |
+| jekyll | `jekyll-website` | 3/3 | `flakeman2/jekyll:sha-1822407` |
 | whoami | `whoami` | 2/2 | `traefik/whoami:v1.12.0` |
 | default | `dyn-dns-*` CronJobs | Complete | `curlimages/curl:8.23.0` |
 
-Totals: **66 pods**, 12 namespaces, 23 Deployments, 5 DaemonSets, 2
-StatefulSets, 2 CronJobs, 27 Services, 13 IngressRoutes, 5 Middlewares, 1
-TLSOption, 14 PDBs, 17 NetworkPolicies (7 Longhorn's own, 4 Argo CD's, 6 first-party; 8 of the PDBs are first-party).
+Totals: **81 pods**, 13 namespaces, 25 Deployments, 6 DaemonSets, 2
+StatefulSets, 4 CronJobs, 28 Services, 14 IngressRoutes, 5 Middlewares, 1
+TLSOption, 16 PDBs, 19 NetworkPolicies (9 Longhorn's own, 4 Argo CD's, 6 first-party; 7 Longhorn PDBs and 9 first-party).
 
 The workload count deliberately **excludes Job-owned pods** (CronJob and Job
 output). Those come and go with `successfulJobsHistoryLimit`, so a total pod
@@ -170,6 +170,15 @@ count drifts every time a scheduled job runs and its predecessor is evicted —
 which is exactly how this line was caught reading 66 while the cluster sat at
 65 with nothing actually changed. `scripts/verify-docs.sh` asserts the same
 workload-only number.
+
+Recounted **2026-12-15**, after the k3s `v1.37.3+k3s1` hop and the Longhorn
+1.13.1 engine rotation. The deltas from the previous snapshot come from the
+blog-cms API (+1 namespace, Deployment, Service, IngressRoute, PDB,
+NetworkPolicy), the Longhorn recurring backup jobs (#109: +2 CronJobs and the
+backup NetworkPolicies), UPS monitoring (#111: +1 Deployment), and Longhorn
+1.13.x's own footprint (+1 DaemonSet while both engine images stay deployed,
++2 CSI sidecar PDBs). The old `ei-2f3240cb` engine image remains `deployed`
+at refCount 0 until it is deleted by hand.
 
 The workload deltas from the 2026-11-16 rebuild snapshot are all Argo CD (+1
 namespace, +5 pods, +4 Deployments, +1 StatefulSet, +5 Services, +4
