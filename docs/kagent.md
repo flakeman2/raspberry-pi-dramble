@@ -27,8 +27,24 @@ to install this early.
 
 kagent itself stays an orchestrator: the model is any **OpenAI-compatible
 endpoint** wired through a `ModelConfig` (`baseUrl`, `apiKey`, model string).
-**OpenRouter** (`https://openrouter.ai/api/v1`) is the default choice, not a
-requirement — swapping providers is one git edit plus a new secret.
+**The chosen backend is the OpenCode Go endpoint**
+(`https://opencode.ai/inference/go/openai/v1`, an `oc_sk_…` Console key),
+verified from outside the harness with a plain key-only curl on 2026-12-16.
+Design around four properties:
+
+- The Secret is provider-neutral (`kagent-model` / `MODEL_API_KEY`), so a
+  later switch — OpenRouter, or OpenCode's pay-as-you-go base — is a
+  ModelConfig edit, never a secret rename.
+- Use the **Go catalog** (live list at `https://opencode.ai/inference/go/v1/models`);
+  free-tier chat models 403 from outside OpenCode.
+- The allowance is **shared with solo coding**: rolling 5-hour (20 % of
+  monthly), weekly (50 %) and monthly windows. The coach's daily turn and any
+  manual chat consume it; `GET /inference/go/v1/usage` with the same key
+  self-throttles if that ever matters.
+- The two headers Go asks for ride `defaultHeaders`:
+  `X-Opencode-Session: dramble-kagent-coach` (stable routing + prompt caching;
+  the curl proved it is optimization, not a gate) and a best-effort
+  `User-Agent: kagent/1.0`.
 No LLM runs on the cluster, and nothing here uses the Coral Edge TPU — it can
 only execute fully INT8-quantized, Edge-TPU-compiled TFLite CNNs, and kagent has
 no Coral provider.
@@ -74,7 +90,7 @@ listing what they actually create — re-derive it after any chart bump.
 
 | Secret | Namespace | Contents | Created by |
 |---|---|---|---|
-| `kagent-openrouter` | `kagent` | `OPENROUTER_API_KEY` | `setup-kagent-secrets.sh` → SealedSecret in git |
+| `kagent-model` | `kagent` | `MODEL_API_KEY` | `setup-kagent-secrets.sh` → SealedSecret in git |
 | `kagent-rustfs-credentials` | `ate-system` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | same, keys generated locally |
 | `kagent-postgres-{owner,readwrite}`, `substrate-postgres-{owner,readwrite}` | `kagent`, `ate-system` | Connection strings **with no password** | committed plaintext, correctly |
 | CA/JWT pools, `actor-id-ca-certs` | `podcertificate-controller-system`, `ate-system` | Signing keys | `setup-kagent-identity.sh`, never in git |
@@ -135,7 +151,7 @@ kubectl api-resources --api-group=certificates.k8s.io
    `scripts/verify-docs.sh` check 6.
 
    ```bash
-   export OPENROUTER_API_KEY=sk-or-...     # or ~/.kube/kagent/openrouter-api-key, mode 600
+   export MODEL_API_KEY=oc_sk-...          # or ~/.kube/kagent/model-api-key, mode 600
    ./scripts/setup-kagent-secrets.sh
    git add cluster/secrets/sealed/kagent-*.yaml
    ```

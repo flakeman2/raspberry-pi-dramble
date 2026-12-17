@@ -8,7 +8,7 @@ Agent-side resources are in `kagent`; the coach workload and its data are in `co
 | File | Contents |
 | --- | --- |
 | `serviceaccount.yaml` | The `coach` ServiceAccount both pod specs run as. substrate-podcert issues `coach_user` certificates only to `coach/coach`, so this is load-bearing. |
-| `modelconfig.yaml` | `coach-model`, the OpenRouter OpenAI-compatible model and its separately managed API-key Secret reference. |
+| `modelconfig.yaml` | `coach-model`, the OpenCode Go OpenAI-compatible model and its separately managed API-key Secret reference. |
 | `remotemcpserver.yaml` | `coach-tools`, pointing at the coach streamable-HTTP MCP endpoint. |
 | `harness.yaml` | The kagent runtime, sliding-window compaction, its verbatim summarizer prompt, and Substrate placement. |
 | `agenttemplate.yaml` | The coach description, verbatim system prompt, model reference, and nine selected MCP tools. |
@@ -26,7 +26,7 @@ There is deliberately no `configmap-prompts.yaml`: `AgentTemplate` supports a Co
 
 - kagent **1.0.1**, its CRDs, and Agent Substrate must be installed.
 - A Substrate `WorkerPool` named `kagent-default` must exist in `kagent`, and `s3://ate-snapshots/kagent/` must be usable for snapshots. These are the 1.0.1 chart defaults; adjust `harness.yaml` if the installation overrides them. The chart does not create that WorkerPool unless `substrateWorkerPool.create=true`.
-- Secret `kagent-openrouter` must exist in `kagent` with key `OPENROUTER_API_KEY`. It is intentionally not managed here.
+- Secret `kagent-model` must exist in `kagent` with key `MODEL_API_KEY`. It is intentionally not managed here.
 - The PodCertificate and ServiceDNS certificate infrastructure must support the two requested signers, and the live ClusterTrustBundle labeled `podcert.ate.dev/canarying=live` must exist.
 - PostgreSQL must map the pod certificate to `coach_user`. Create database `coach` before starting the workload and grant `coach_user` enough access there for the app's schema migrations. The app also connects to database `kagent` during startup and for read-only `coach memory` access, so grant the necessary connect/read access there without owner rights.
 - Image `ghcr.io/flakeman2/kagent-coach:v1.0.0` must contain a kagent 1.0-compatible A2A client; see the open items below.

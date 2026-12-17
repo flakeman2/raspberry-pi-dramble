@@ -5,12 +5,19 @@ metadata:
   namespace: kagent
 spec:
   provider: OpenAI
-  model: z-ai/glm-5.3-flash
-  apiKeySecret: kagent-openrouter
-  apiKeySecretKey: OPENROUTER_API_KEY
+  # Bare Go-catalog ID — OpenRouter-style slugs (z-ai/...) do not exist there.
+  model: glm-5.3
+  apiKeySecret: kagent-model
+  apiKeySecretKey: MODEL_API_KEY
   openAI:
-    baseUrl: https://openrouter.ai/api/v1
+    baseUrl: https://opencode.ai/inference/go/openai/v1
     timeout: 120
   defaultHeaders:
-    X-Title: kagent-coach
+    # Go asks for a stable session ID for routing + prompt caching; a plain
+    # key-only curl returns 200 without it, so this is optimization, not a
+    # gate. One stable project ID keeps the coach's turns cache-warm.
+    X-Opencode-Session: dramble-kagent-coach
+    # Best effort: some HTTP clients force their own User-Agent and ignore
+    # this; harmless either way.
+    User-Agent: kagent/1.0
   stream: true
