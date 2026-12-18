@@ -45,6 +45,39 @@ Design around four properties:
   `X-Opencode-Session: dramble-kagent-coach` (stable routing + prompt caching;
   the curl proved it is optimization, not a gate) and a best-effort
   `User-Agent: kagent/1.0`.
+
+### Switching the model backend
+
+The Secret never changes identity (`kagent-model` / `MODEL_API_KEY`), so a
+switch is a re-seal plus a `ModelConfig` edit. **Re-seal with `--model-only`** —
+a plain re-run of `setup-kagent-secrets.sh` would regenerate the RustFS keys
+and break snapshot authentication until rustfs, `atelet` and the Substrate API
+server are all restarted.
+
+**To OpenRouter** (the scale-out fallback):
+
+```bash
+install -m 600 <openrouter-key-file> ~/.kube/kagent/model-api-key
+./scripts/setup-kagent-secrets.sh --model-only
+```
+
+then edit `cluster/kagent/coach/modelconfig.yaml` and the `providers.openAI`
+block in `cluster/kagent/values/kagent.yaml`:
+
+```yaml
+model: z-ai/glm-5.3-flash          # OpenRouter uses vendor-prefixed slugs
+openAI:
+  baseUrl: https://openrouter.ai/api/v1
+defaultHeaders:
+  X-Title: kagent-coach            # OpenRouter's identify-your-app header
+```
+
+The two OpenCode headers are simply dropped. Commit, let Argo sync, and the
+kagent controller picks the new ModelConfig up on its next reconcile.
+
+**To OpenCode pay-as-you-go**: same `--model-only` re-seal (the same `oc_sk_…`
+key works), base URL `https://opencode.ai/inference/openai/v1`, funded by
+workspace credit rather than the Go allowance.
 No LLM runs on the cluster, and nothing here uses the Coral Edge TPU — it can
 only execute fully INT8-quantized, Edge-TPU-compiled TFLite CNNs, and kagent has
 no Coral provider.

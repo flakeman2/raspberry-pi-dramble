@@ -10,6 +10,11 @@ spec:
   apiKeySecret: kagent-model
   apiKeySecretKey: MODEL_API_KEY
   openAI:
+    # To switch back to OpenRouter: baseUrl https://openrouter.ai/api/v1,
+    # model z-ai/glm-5.3-flash (vendor-prefixed slugs), defaultHeaders
+    # X-Title: kagent-coach, and re-seal with
+    # setup-kagent-secrets.sh --model-only. See docs/kagent.md,
+    # "Switching the model backend".
     baseUrl: https://opencode.ai/inference/go/openai/v1
     timeout: 120
   defaultHeaders:
