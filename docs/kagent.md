@@ -189,6 +189,19 @@ kubectl api-resources --api-group=certificates.k8s.io
    git add cluster/secrets/sealed/kagent-*.yaml
    ```
 
+   Then **apply them by hand** — no Argo Application manages
+   `cluster/secrets/sealed/`; that is this repo's pattern for every sealed
+   payload (the bootstrap script does the same on rebuild, and the
+   sealed-secrets Application only syncs the controller itself). The
+   controller unseals any SealedSecret regardless of who applied it:
+
+   ```bash
+   kubectl apply -f cluster/secrets/sealed/kagent-model.yaml
+   kubectl apply -f cluster/secrets/sealed/kagent-rustfs-credentials.yaml
+   kubectl -n kagent get secret kagent-model
+   kubectl -n ate-system get secret kagent-rustfs-credentials
+   ```
+
 3. **Register the Applications**: uncomment the eight lines at the bottom of
    `gitops/kustomization.yaml`, push, and let the root app create them.
 
