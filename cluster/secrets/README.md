@@ -13,7 +13,7 @@ sealed/
   alertmanager-ntfy.yaml      monitoring/alertmanager-ntfy    → url
   blog-cms-api.yaml           blog-cms/blog-cms-api           → CMS API configuration
   # Staged for kagent 1.0 (docs/kagent.md); created by scripts/setup-kagent-secrets.sh:
-  kagent-openrouter.yaml      kagent/kagent-openrouter        → OPENROUTER_API_KEY
+  kagent-model.yaml           kagent/kagent-model             → MODEL_API_KEY
   kagent-rustfs-credentials.yaml ate-system/kagent-rustfs-credentials → AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 ```
 
