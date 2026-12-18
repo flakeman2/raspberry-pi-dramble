@@ -109,18 +109,30 @@ done
 if [ "$model_only" = true ]; then
   cat <<'EOF'
 
-Commit the re-sealed kagent-model.yaml. The sealed-secrets Application updates
-the live Secret; rustfs is untouched. If this was a provider switch, the
-ModelConfig edit is the other half - see docs/kagent.md, "Switching the model
-backend".
+Commit the re-sealed kagent-model.yaml, then apply it by hand:
+
+  kubectl apply -f cluster/secrets/sealed/kagent-model.yaml
+
+No Argo Application manages cluster/secrets/sealed/ - the payloads are
+applied manually (the bootstrap script does the same on rebuild), and the
+controller unseals any SealedSecret regardless of who applied it. RustFS is
+untouched. If this was a provider switch, the ModelConfig edit is the other
+half - see docs/kagent.md, "Switching the model backend".
 EOF
   exit 0
 fi
 
 cat <<'EOF'
 
-Commit those two files. They are applied by the sealed-secrets Application;
-verify the controller unsealed them before syncing kagent:
+Commit those two files, then apply them by hand - no Argo Application manages
+cluster/secrets/sealed/ (the bootstrap script applies the payloads the same way
+on rebuild; the sealed-secrets Application only syncs the controller itself).
+The controller unseals any SealedSecret regardless of who applied it:
+
+  kubectl apply -f cluster/secrets/sealed/kagent-model.yaml
+  kubectl apply -f cluster/secrets/sealed/kagent-rustfs-credentials.yaml
+
+Verify before syncing kagent:
 
   kubectl -n kagent get secret kagent-model
   kubectl -n ate-system get secret kagent-rustfs-credentials
