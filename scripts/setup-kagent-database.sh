@@ -39,6 +39,14 @@ psql_exec() {
     psql -U postgres -d kagent --no-psqlrc --set=ON_ERROR_STOP=1 "$@"
 }
 
+echo "== kagent database (the entrypoint that used to create it is gone) =="
+# Same idiom as 02-coach-setup.sql: \gexec runs the generated statement.
+kubectl -n kagent exec -i deployment/kagent-postgresql -c postgresql -- \
+  psql -U postgres -d postgres --no-psqlrc --set=ON_ERROR_STOP=1 --file=- <<'SQL'
+SELECT 'CREATE DATABASE kagent' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'kagent')
+\gexec
+SQL
+
 echo "== kagent roles and schema =="
 psql_exec --single-transaction \
   --set=kagent_schema=kagent \
