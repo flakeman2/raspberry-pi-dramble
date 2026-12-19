@@ -175,6 +175,17 @@ spec:
       - name: postgresql
         image: postgres:18-alpine
         imagePullPolicy: IfNotPresent
+        # Run as the postgres uid directly. Starting as root makes the image's
+        # entrypoint re-exec itself through gosu to drop privileges - and on
+        # this cluster's k3s 1.37 runtime that gosu re-exec hangs: 100% CPU
+        # userspace spin, no fork, no output, exit 2 (proven 2026-12-19 by
+        # hand-running the chain in a debug pod - bash works, gosu-as-root
+        # never returns; and by a uid-70 pod of the same image booting
+        # postgres cleanly). Non-root skips the gosu path entirely; the
+        # pod-level fsGroup lets this uid create PGDATA on the volume.
+        securityContext:
+          runAsUser: 70
+          runAsNonRoot: true
         env:
         - name: POSTGRES_DB
           value: kagent
