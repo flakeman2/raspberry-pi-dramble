@@ -37,16 +37,18 @@ resources:
   - policies/networkpolicies/application.yaml
   - policies/poddisruptionbudgets/application.yaml
 
-  # kagent 1.0 + Agent Substrate — DISABLED until the cluster is on 1.37.
-  # Substrate's pods project `podCertificate` and `clusterTrustBundle` volumes,
-  # which the 1.36 API server rejects, so syncing these now would only produce
-  # failures. After the hop in docs/upgrade.md,
-  # uncomment all eight and follow docs/kagent.md in wave order.
-  # - addons/kagent/00-crds.yaml
-  # - addons/kagent/01-prereqs.yaml
-  # - addons/kagent/02-podcert.yaml
-  # - addons/kagent/03-postgres.yaml
-  # - addons/kagent/04-atelet.yaml
-  # - addons/kagent/05-substrate.yaml
-  # - addons/kagent/06-kagent.yaml
-  # - addons/kagent/07-coach.yaml
+  # kagent 1.0 + Agent Substrate — registered 2026-12-18, manual sync in
+  # wave order per docs/kagent.md. Every Application below is manual (no
+  # automated syncPolicy): registering them only puts them on the board —
+  # nothing applies until each is synced by hand, wave -4 first, reading the
+  # diff before every sync. The prerequisites the waves mount already exist:
+  # the identity pools (step 1) and both applied-and-unsealed SealedSecrets
+  # (step 2).
+  - addons/kagent/00-crds.yaml
+  - addons/kagent/01-prereqs.yaml
+  - addons/kagent/02-podcert.yaml
+  - addons/kagent/03-postgres.yaml
+  - addons/kagent/04-atelet.yaml
+  - addons/kagent/05-substrate.yaml
+  - addons/kagent/06-kagent.yaml
+  - addons/kagent/07-coach.yaml

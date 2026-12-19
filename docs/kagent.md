@@ -202,8 +202,10 @@ kubectl api-resources --api-group=certificates.k8s.io
    kubectl -n ate-system get secret kagent-rustfs-credentials
    ```
 
-3. **Register the Applications**: uncomment the eight lines at the bottom of
-   `gitops/kustomization.yaml`, push, and let the root app create them.
+3. **Register the Applications** *(executed 2026-12-18)*: the eight lines at
+   the bottom of `gitops/kustomization.yaml` are uncommented and merged; the
+   root app creates the Applications, which sit inert until synced by hand —
+   they are all manual, deliberately.
 
 4. **Sync in wave order**, reading each diff first — every Application is manual:
 
