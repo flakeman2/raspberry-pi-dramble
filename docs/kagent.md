@@ -317,4 +317,14 @@ Render-validated only, until the cluster is on 1.37:
   first-class S3 backend), verified under arm64 emulation before committing.
   Rule: on this cluster, prefer musl- or static-based images; treat any
   Amazon-Linux image as Graviton-only.
+- **Postgres cannot read `podCertificate` projections directly** — also found
+  live, 2026-12-18 (wave -2): the projected credential bundle is
+  `root:<postgres-group> 0640`, and postgres refuses a private key with any
+  group or world bits no matter who can read it. The manifest now installs
+  `0600` copies via a one-shot `tls-bootstrap` init container (which must run
+  before the server — the sidecar starts concurrently, so it cannot own the
+  first copy), and the `tls-reloader` sidecar refreshes the copies whenever
+  the projected files rotate, then reloads the server. Verified by
+  reproducing the `could not load server certificate file` FATAL under arm64
+  emulation with the exact projected-file mode before writing the fix.
 - Resource sizing on 8 GiB nodes under real model traffic.

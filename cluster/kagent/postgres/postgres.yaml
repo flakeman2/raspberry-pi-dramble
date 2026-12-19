@@ -28,10 +28,15 @@ metadata:
 data:
   postgresql.conf: |
     listen_addresses = '*'
+    # Postgres reads 0600 copies of the projected certificates, installed by
+    # the tls-bootstrap init container: a projected volume can only ever be
+    # root:<group> 0640, and postgres refuses a private key with group or
+    # world bits regardless of readability. The tls-reloader sidecar refreshes
+    # the copies when the projected files rotate.
     ssl = on
-    ssl_cert_file = '/run/servicedns.podcert.ate.dev/credential-bundle.pem'
-    ssl_key_file = '/run/servicedns.podcert.ate.dev/credential-bundle.pem'
-    ssl_ca_file = '/run/postgres.podcert.ate.dev/trust-bundle.pem'
+    ssl_cert_file = '/etc/postgresql-ssl/credential-bundle.pem'
+    ssl_key_file = '/etc/postgresql-ssl/credential-bundle.pem'
+    ssl_ca_file = '/etc/postgresql-ssl/trust-bundle.pem'
     hba_file = '/etc/postgresql/pg_hba.conf'
   pg_hba.conf: |
     local all all trust
@@ -42,18 +47,33 @@ data:
     # compaction summaries there. No CREATEDB: scripts/setup-kagent-database.sh
     # creates the coach database in advance.
     hostssl coach,kagent coach_user all cert
+  bootstrap-tls.sh: |
+    set -eu
+    install -D -m 0600 /run/servicedns.podcert.ate.dev/credential-bundle.pem /etc/postgresql-ssl/credential-bundle.pem
+    install -D -m 0600 /run/postgres.podcert.ate.dev/trust-bundle.pem /etc/postgresql-ssl/trust-bundle.pem
+    echo "installed 0600 certificate copies for the postgres server"
   reload-tls.sh: |
     set -eu
     trap 'exit 0' TERM INT
 
     CERT=/run/servicedns.podcert.ate.dev/credential-bundle.pem
     CA=/run/postgres.podcert.ate.dev/trust-bundle.pem
+    DST=/etc/postgresql-ssl
+
+    install_certs() {
+      install -m 0600 "$CERT" "$DST/credential-bundle.pem"
+      install -m 0600 "$CA" "$DST/trust-bundle.pem"
+    }
+    install_certs
     reloaded=""
     while true; do
       current="$(sha256sum "$CERT" "$CA" /etc/postgresql/pg_hba.conf)"
-      if [ "$current" != "$reloaded" ] \
-        && psql -U "$POSTGRES_USER" -d postgres -Atc 'SELECT pg_reload_conf()' >/dev/null 2>&1; then
-        reloaded="$current"
+      if [ "$current" != "$reloaded" ]; then
+        install_certs
+        if psql -U "$POSTGRES_USER" -d postgres -Atc 'SELECT pg_reload_conf()' >/dev/null 2>&1; then
+          reloaded="$current"
+          echo "tls refreshed: certificates or pg_hba.conf changed"
+        fi
       fi
       sleep 60 &
       wait $!
@@ -98,8 +118,33 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-      # A sidecar, not a one-shot init: it reloads the config whenever the
-      # projected certificates rotate, so clients never see a stale server cert.
+      # One-shot, and it must run BEFORE the server: postgres will not boot
+      # against the projected files (root:<group> 0640 fails its private-key
+      # check), and the reloader sidecar below starts concurrently with the
+      # main container, so the first 0600 copy cannot live there.
+      - name: tls-bootstrap
+        image: postgres:18-alpine
+        securityContext:
+          runAsUser: 70
+        command: [/bin/sh, /etc/postgresql/bootstrap-tls.sh]
+        volumeMounts:
+        - name: config
+          mountPath: /etc/postgresql
+        - name: servicedns
+          mountPath: /run/servicedns.podcert.ate.dev
+          readOnly: true
+        - name: postgres-ca
+          mountPath: /run/postgres.podcert.ate.dev
+          readOnly: true
+        - name: ssl
+          mountPath: /etc/postgresql-ssl
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+      # A sidecar, not a one-shot init: it refreshes the 0600 copies and
+      # reloads the config whenever the projected certificates rotate, so
+      # clients never see a stale server cert.
       - name: tls-reloader
         restartPolicy: Always
         image: postgres:18-alpine
@@ -118,6 +163,8 @@ spec:
         - name: postgres-ca
           mountPath: /run/postgres.podcert.ate.dev
           readOnly: true
+        - name: ssl
+          mountPath: /etc/postgresql-ssl
         - name: socket
           mountPath: /var/run/postgresql
         resources:
@@ -171,6 +218,9 @@ spec:
         - name: postgres-ca
           mountPath: /run/postgres.podcert.ate.dev
           readOnly: true
+        - name: ssl
+          mountPath: /etc/postgresql-ssl
+          readOnly: true
         - name: socket
           mountPath: /var/run/postgresql
       volumes:
@@ -180,6 +230,8 @@ spec:
       - name: config
         configMap:
           name: kagent-postgresql
+      - name: ssl
+        emptyDir: {}
       - name: servicedns
         projected:
           defaultMode: 0600
