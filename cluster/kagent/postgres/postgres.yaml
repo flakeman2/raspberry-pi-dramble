@@ -206,11 +206,21 @@ spec:
             command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
           initialDelaySeconds: 5
           periodSeconds: 5
+        # Liveness must not fire during first boot: on this hardware (Pi +
+        # Longhorn iSCSI volume) initdb plus startup takes ~40-60 s, and a
+        # probe kill during that window leaves a half-started cluster whose
+        # NEXT boot is slower still - recovery - so the old 20 s initial
+        # delay with 3x10 s failures killed postgres mid-startup every time
+        # (observed live, 2026-12-19: the log fills with "the database
+        # system is starting up" - our own probes being refused - until the
+        # kill lands). 120 s of grace, then 4x15 s failures: a real hang
+        # still dies within ~3 minutes.
         livenessProbe:
           exec:
             command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
-          initialDelaySeconds: 20
-          periodSeconds: 10
+          initialDelaySeconds: 120
+          periodSeconds: 15
+          failureThreshold: 4
         resources:
           requests:
             cpu: 250m
