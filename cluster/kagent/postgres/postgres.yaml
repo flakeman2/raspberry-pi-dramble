@@ -10,11 +10,34 @@
 #   * one extra pg_hba.conf line for the coach's own login (see below)
 #   * `app.kubernetes.io/managed-by: kagent-cli` dropped; Argo CD manages this
 #
-# The image stays upstream's `postgres:18-alpine` (multi-arch, so arm64 is
-# covered). kagent's pgvector-backed long-term memory is off
-# (`config.database.vectorEnabled: false`, the chart default); the coach's
-# memory is ADK compaction, which lives in ordinary tables. If vector memory is
-# ever wanted, swap in a pgvector build of PG18 and enable it.
+# The image is `postgres:17-alpine`, not upstream's `postgres:18-alpine`.
+# Upstream's choice is sound on normal clusters; here it is not (all five
+# failure modes found live, 2026-12-19, wave -2, each isolated by a debug
+# pod on real hardware):
+#
+#   1. Amazon-Linux-based images need ARMv8.2+ (the bucket-init fix, #122) -
+#      alpine/musl is the safe base on the Pi 4 / CM4's ARMv8.0.
+#   2. The image's gosu root-to-postgres re-exec hangs on this k3s 1.37
+#      runtime: 100% CPU, no fork, no output, exit 2 - so the server
+#      container runs as uid 70 directly and never enters that path.
+#   3. postgres 18's new async-I/O subsystem deadlocks in epoll_wait on
+#      real hardware (all 7 processes parked forever, zero CPU, "rejecting
+#      connections" for the rest of time) - regardless of seccomp, volume,
+#      or config; it only escapes under qemu emulation, which is why local
+#      testing missed it.
+#   4. pg_ctl's process control dies here too: signalling its own temp
+#      server returns Permission denied (both PG17 and PG18, both bases).
+#   5. The liveness probe killed a healthy 40-60s first boot (the probe
+#      budget fix, #125).
+#
+# The design therefore removes every failing mechanism from the path: a
+# one-shot `pg-init` init container runs `initdb` into the volume once; the
+# main container execs `postgres` as PID 1 directly - no image entrypoint,
+# no gosu, no pg_ctl start, no temp server, no pg_ctl stop. Kubernetes
+# itself is the process supervisor, and kubelet's SIGTERM is the
+# postmaster's native fast-shutdown path. PG17 predates the AIO rework
+# entirely. If vector memory is ever wanted, revisit: swap in a pgvector
+# build of PG17 and keep this structure.
 #
 # Authentication is certificates only. `hostssl ... cert` is the whole reason
 # this manifest is worth keeping: there is no database password anywhere in the
@@ -118,12 +141,42 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
+      # One-shot, first of all: initialize PGDATA into the volume once. This
+      # replaces the image entrypoint's initdb + temp-server dance, whose
+      # process control (pg_ctl start/stop, gosu) does not survive this
+      # runtime - see the header of this file. Idempotent: skips itself
+      # whenever a data directory already exists.
+      - name: pg-init
+        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        securityContext:
+          runAsUser: 70
+        env:
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+          if [ ! -s "$PGDATA/PG_VERSION" ]; then
+            echo "PGDATA empty - running initdb"
+            initdb -D "$PGDATA" --username=postgres --auth-local=trust --auth-host=trust
+          else
+            echo "PGDATA already initialized - skipping initdb"
+          fi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
       # One-shot, and it must run BEFORE the server: postgres will not boot
       # against the projected files (root:<group> 0640 fails its private-key
       # check), and the reloader sidecar below starts concurrently with the
       # main container, so the first 0600 copy cannot live there.
       - name: tls-bootstrap
-        image: postgres:18-alpine
+        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
         securityContext:
           runAsUser: 70
         command: [/bin/sh, /etc/postgresql/bootstrap-tls.sh]
@@ -147,7 +200,7 @@ spec:
       # clients never see a stale server cert.
       - name: tls-reloader
         restartPolicy: Always
-        image: postgres:18-alpine
+        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
         securityContext:
           runAsUser: 70
         env:
@@ -173,31 +226,30 @@ spec:
             memory: 32Mi
       containers:
       - name: postgresql
-        image: postgres:18-alpine
+        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
         imagePullPolicy: IfNotPresent
-        # Run as the postgres uid directly. Starting as root makes the image's
-        # entrypoint re-exec itself through gosu to drop privileges - and on
-        # this cluster's k3s 1.37 runtime that gosu re-exec hangs: 100% CPU
-        # userspace spin, no fork, no output, exit 2 (proven 2026-12-19 by
-        # hand-running the chain in a debug pod - bash works, gosu-as-root
-        # never returns; and by a uid-70 pod of the same image booting
-        # postgres cleanly). Non-root skips the gosu path entirely; the
-        # pod-level fsGroup lets this uid create PGDATA on the volume.
+        # postgres AS PID 1 - no image entrypoint. The entrypoint's whole
+        # apparatus (gosu privilege drop, pg_ctl start of a temp server,
+        # SQL init, pg_ctl stop) is what this runtime breaks; see the header
+        # of this file. Kubernetes is the supervisor: kubelet's SIGTERM is
+        # the postmaster's native fast-shutdown. The database and users are
+        # created by scripts/setup-kagent-database.sh over the local
+        # socket, which the pg_hba below keeps superuser-trust for.
+        command: ["postgres"]
+        args:
+        - -D
+        - /var/lib/postgresql/data/pgdata
+        - -c
+        - config_file=/etc/postgresql/postgresql.conf
         securityContext:
           runAsUser: 70
           runAsNonRoot: true
         env:
+        # Kept for the probes' pg_isready invocation only.
         - name: POSTGRES_DB
           value: kagent
         - name: POSTGRES_USER
           value: postgres
-        # Socket-only trust: the network path is cert-only per pg_hba.conf.
-        # setup-kagent-database.sh uses this socket via `kubectl exec`.
-        - name: POSTGRES_HOST_AUTH_METHOD
-          value: trust
-        - name: PGDATA
-          value: /var/lib/postgresql/data/pgdata
-        args: ["-c", "config_file=/etc/postgresql/postgresql.conf"]
         ports:
         - name: postgresql
           containerPort: 5432

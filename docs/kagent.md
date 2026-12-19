@@ -317,17 +317,25 @@ Render-validated only, until the cluster is on 1.37:
   first-class S3 backend), verified under arm64 emulation before committing.
   Rule: on this cluster, prefer musl- or static-based images; treat any
   Amazon-Linux image as Graviton-only.
-- **The image's gosu re-exec hangs on this cluster's runtime** — the third
-  live-found lesson, 2026-12-19 (wave -2, second crash): a root-uid
-  postgres container never even reaches `initdb` — PGDATA stays empty through
-  every retry, no output, exit 2, PID 1 spinning at 100% CPU with no
-  children. Hand-running the chain inside a debug pod isolated it: `bash`
-  forks fine, `gosu postgres …` (the entrypoint's root→postgres re-exec)
-  never returns, on every architecture and both image bases, while the same
-  image boots cleanly when the container simply runs as uid 70 and the gosu
-  path is skipped. The manifest therefore runs the server as `runAsUser: 70`
-  with pod-level `fsGroup: 70` for the volume. Rule: on this cluster, do not
-  rely on image entrypoints that gosu-drop from root.
+- **The official postgres image's process control does not survive this
+  cluster's k3s 1.37 runtime** — the consolidated lesson of wave -2's five
+  crashes (2026-12-19), each isolated on real hardware with debug pods:
+  the gosu root→postgres re-exec hangs (100% CPU, no fork, silent);
+  postgres 18's new async-I/O subsystem deadlocks in `epoll_wait` with all
+  processes parked forever (seccomp-independent — it only escapes under qemu
+  emulation, which is why local docker testing missed it); and `pg_ctl`
+  signalling its own temp server returns `Permission denied` on both PG17 and
+  PG18. The SQL engine itself runs perfectly throughout — it is specifically
+  the image entrypoint's orchestration that dies. The manifest therefore
+  removes all of it: `postgres:17-alpine` (predates the AIO rework), a
+  one-shot `pg-init` init container runs `initdb` once into the volume, and
+  the main container execs `postgres` as PID 1 — no entrypoint, no gosu, no
+  pg_ctl, no temp server. Kubernetes is the supervisor; kubelet's SIGTERM is
+  the postmaster's native fast-shutdown. `setup-kagent-database.sh` now
+  creates the `kagent` database itself (the entrypath used to). Rules: run
+  server containers as their service uid; never rely on image entrypoints
+  that orchestrate processes (gosu/pg_ctl) on this runtime; distrust a
+  clean qemu-emulated test — it can pass where real hardware fails.
 - **Postgres cannot read `podCertificate` projections directly** — also found
   live, 2026-12-18 (wave -2): the projected credential bundle is
   `root:<postgres-group> 0640`, and postgres refuses a private key with any
