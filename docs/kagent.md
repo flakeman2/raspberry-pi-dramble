@@ -308,4 +308,13 @@ Render-validated only, until the cluster is on 1.37:
   controller.
 - gVisor sandboxing on arm64 Pi kernels (`ateworker-gvisor:v1.0.0`). If workers
   fail to start, the WorkerPool's sandbox class is the first thing to inspect.
+- **ARMv8.0 versus AL2023-based images** — found live, not predicted, on
+  2026-12-18: the `rustfs-bucket-init` Job originally used
+  `amazon/aws-cli:2.38.5`, and its Amazon-Linux-2023 glibc requires ARMv8.2
+  with the crypto extensions (Graviton-class). The Pi 4 / CM4 Cortex-A72 is
+  ARMv8.0, so the container died with `Fatal glibc error` before running a
+  single command. It now uses `rclone/rclone:1.76.1` (static Go binary,
+  first-class S3 backend), verified under arm64 emulation before committing.
+  Rule: on this cluster, prefer musl- or static-based images; treat any
+  Amazon-Linux image as Graviton-only.
 - Resource sizing on 8 GiB nodes under real model traffic.
