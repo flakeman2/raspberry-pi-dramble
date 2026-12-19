@@ -30,6 +30,15 @@
 #   5. The liveness probe killed a healthy 40-60s first boot (the probe
 #      budget fix, #125).
 #
+# Digest note: the pin must be the manifest-LIST digest (docker buildx
+# imagetools inspect ...), not `docker manifest inspect`'s manifests[0] -
+# that entry is the amd64 child, and pinning it gave the arm64 Pis
+# "exec format error" (found live, 2026-12-19). The volume also still
+# holds a PG18 initdb'd directory from the crash-loop era: PG17 cannot run
+# it, so the recovery for this change is to delete the PVC along with the
+# Deployment and let the app recreate both - it holds no real data until
+# setup-kagent-database.sh runs.
+#
 # The design therefore removes every failing mechanism from the path: a
 # one-shot `pg-init` init container runs `initdb` into the volume once; the
 # main container execs `postgres` as PID 1 directly - no image entrypoint,
@@ -147,7 +156,7 @@ spec:
       # runtime - see the header of this file. Idempotent: skips itself
       # whenever a data directory already exists.
       - name: pg-init
-        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         securityContext:
           runAsUser: 70
         env:
@@ -176,7 +185,7 @@ spec:
       # check), and the reloader sidecar below starts concurrently with the
       # main container, so the first 0600 copy cannot live there.
       - name: tls-bootstrap
-        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         securityContext:
           runAsUser: 70
         command: [/bin/sh, /etc/postgresql/bootstrap-tls.sh]
@@ -200,7 +209,7 @@ spec:
       # clients never see a stale server cert.
       - name: tls-reloader
         restartPolicy: Always
-        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         securityContext:
           runAsUser: 70
         env:
@@ -226,7 +235,7 @@ spec:
             memory: 32Mi
       containers:
       - name: postgresql
-        image: docker.io/library/postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        image: docker.io/library/postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         imagePullPolicy: IfNotPresent
         # postgres AS PID 1 - no image entrypoint. The entrypoint's whole
         # apparatus (gosu privilege drop, pg_ctl start of a temp server,
