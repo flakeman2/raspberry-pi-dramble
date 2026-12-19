@@ -317,6 +317,17 @@ Render-validated only, until the cluster is on 1.37:
   first-class S3 backend), verified under arm64 emulation before committing.
   Rule: on this cluster, prefer musl- or static-based images; treat any
   Amazon-Linux image as Graviton-only.
+- **The image's gosu re-exec hangs on this cluster's runtime** — the third
+  live-found lesson, 2026-12-19 (wave -2, second crash): a root-uid
+  postgres container never even reaches `initdb` — PGDATA stays empty through
+  every retry, no output, exit 2, PID 1 spinning at 100% CPU with no
+  children. Hand-running the chain inside a debug pod isolated it: `bash`
+  forks fine, `gosu postgres …` (the entrypoint's root→postgres re-exec)
+  never returns, on every architecture and both image bases, while the same
+  image boots cleanly when the container simply runs as uid 70 and the gosu
+  path is skipped. The manifest therefore runs the server as `runAsUser: 70`
+  with pod-level `fsGroup: 70` for the volume. Rule: on this cluster, do not
+  rely on image entrypoints that gosu-drop from root.
 - **Postgres cannot read `podCertificate` projections directly** — also found
   live, 2026-12-18 (wave -2): the projected credential bundle is
   `root:<postgres-group> 0640`, and postgres refuses a private key with any
