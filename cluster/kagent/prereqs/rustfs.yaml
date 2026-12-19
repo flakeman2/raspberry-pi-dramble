@@ -135,7 +135,15 @@ spec:
       serviceAccountName: rustfs
       containers:
       - name: create-bucket
-        image: amazon/aws-cli:2.38.5@sha256:c8156a0e74e13929a42d7e60f0d4e14e7d28d980cd21822505d4bff80e5460c1
+        # rclone, not amazon/aws-cli: the AWS CLI image is built on Amazon
+        # Linux 2023+, whose aarch64 glibc requires ARMv8.2 with the crypto
+        # extensions - Graviton-class hardware. The Pi 4 / CM4 Cortex-A72 is
+        # ARMv8.0, so that container dies with "Fatal glibc error" before
+        # running a single command (observed live, 2026-12-18). rclone is a
+        # static Go binary with a first-class S3 backend, so it runs on every
+        # arch this cluster schedules on. Verified under arm64 emulation
+        # before committing.
+        image: docker.io/rclone/rclone:1.76.1@sha256:01a943c99eefa1244df269664d0ce89aed5786b43d46a261148fbbaa1cda4e77
         resources:
           requests:
             cpu: 10m
@@ -144,31 +152,33 @@ spec:
             cpu: 500m
             memory: 256Mi
         env:
-        - name: AWS_ACCESS_KEY_ID
+        - name: RCLONE_CONFIG_RUSTFS_TYPE
+          value: s3
+        - name: RCLONE_CONFIG_RUSTFS_PROVIDER
+          value: Other
+        - name: RCLONE_CONFIG_RUSTFS_ENDPOINT
+          value: http://rustfs.ate-system.svc:9000
+        - name: RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
               name: kagent-rustfs-credentials
               key: AWS_ACCESS_KEY_ID
-        - name: AWS_SECRET_ACCESS_KEY
+        - name: RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY
           valueFrom:
             secretKeyRef:
               name: kagent-rustfs-credentials
               key: AWS_SECRET_ACCESS_KEY
-        - name: AWS_REGION
-          value: us-east-1
-        - name: AWS_ENDPOINT_URL
-          value: http://rustfs.ate-system.svc:9000
         command:
         - /bin/sh
         - -c
         - |
           set -e
           for i in $(seq 1 60); do
-            if aws s3api head-bucket --bucket ate-snapshots 2>/dev/null; then
+            if rclone lsd rustfs: 2>/dev/null | awk '{print $NF}' | grep -qx ate-snapshots; then
               echo "bucket ate-snapshots already exists"
               exit 0
             fi
-            if aws s3api create-bucket --bucket ate-snapshots 2>/dev/null; then
+            if rclone mkdir rustfs:ate-snapshots 2>/dev/null; then
               echo "bucket ate-snapshots created"
               exit 0
             fi
