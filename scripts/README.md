@@ -18,6 +18,7 @@
 | `setup-kagent-identity.sh` | workstation (needs `kubectl-ate`) | One-time Agent Substrate CA/JWT pools, `actor-id-ca-certs` and `ate-api-authentication`; must run before any Substrate release |
 | `setup-kagent-secrets.sh` | workstation | Build the OpenRouter and RustFS SealedSecrets without printing or committing plaintext |
 | `setup-kagent-database.sh` | workstation | Create the kagent/Substrate roles and schemas plus the coach login and database, over the DB pod's local socket |
+| `setup-mysite-content.sh` | workstation | Push the homepage's binary assets from `cluster/workloads/mysite/assets/` onto the `mysite-content` PVC and verify each file serves; the git-is-authoritative reset for the docroot |
 | `render-kagent-charts.sh` | workstation or CI | Render the kagent/Substrate charts exactly as `gitops/addons/kagent/` declares them, into `rendered/` |
 | `ups/install-nut-server.sh` | `dflake-nettop` (root) | Install and configure NUT for the APC BR1000MS; safe to re-run, refuses to arm `upsmon` while on battery |
 | `ups/ups-check.sh` | `dflake-nettop` | Read-only UPS report and health check, installed as `/usr/local/bin/ups-check` |

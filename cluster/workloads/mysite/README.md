@@ -7,11 +7,13 @@
 | What | Where | Why |
 |---|---|---|
 | `index.html` | **git** — ConfigMap `mysite-index`, copied onto the volume by the `index-copy` initContainer | the page is text: it belongs in reviewable PRs |
-| photos, icons, `site.webmanifest`, `white-background.png` | **PVC** `mysite-content` (Longhorn, 1Gi) | binary assets do not diff |
+| photos, icons, `site.webmanifest`, `white-background.png` | **git** — `assets/` in this directory, pushed to the PVC by `scripts/setup-mysite-content.sh` | binary does not belong in ConfigMaps, but it must still be reproducible |
+| runtime copies of both | **PVC** `mysite-content` (Longhorn, 1Gi, covered by the daily Longhorn backup) | nginx serves from a volume; the PVC is storage, not source of truth |
 
-Until 2026-12-20 the page itself also lived only on the PVC, and homepage
-edits were invisible to git. The ConfigMap changed that: every homepage edit
-is now a PR to this directory.
+Until 2026-12-20 nothing about the page was in git, and homepage edits were
+invisible to review. Now everything is: the page as a ConfigMap, the assets as
+plain files, and one script that makes the PVC match git. A rebuilt cluster
+reproduces the whole homepage from Argo sync plus that one script.
 
 ## Editing the homepage
 
@@ -29,19 +31,23 @@ is now a PR to this directory.
 3. PR to `dev`. After merge, Argo syncs, the changed annotation rolls the
    pod, and the initContainer copies the new page over the PVC copy.
 
-## Adding a binary asset (photo, screenshot)
+## Adding or changing a binary asset (photo, screenshot, icon)
 
-Assets stay out of git. Copy them onto the PVC and reference them from the
-page in the same PR:
+1. Downscale if it came off a phone or a screenshot tool — the homepage is
+   served from a residential uplink. (`magick <file> -resize x640 -strip out.png`
+   took `white-background.png` from 1.7 MB to 339 KB at display resolution.)
+2. Drop the file into `assets/` and reference it from the page, both in the
+   same PR.
+3. After merge (or from the PR branch, to verify), push and verify it:
 
-```bash
-cat <file> | kubectl -n mysite-nginx exec -i deploy/mysite-nginx -- \
-  sh -c 'cat > /usr/share/nginx/html/<file>'
-```
+   ```bash
+   export KUBECONFIG=~/.kube/config-dramble-k3s
+   ./scripts/setup-mysite-content.sh
+   ```
 
-Downscale first if it came off a phone or a screenshot tool — the homepage is
-served from a residential uplink (`magick <file> -resize x640 -strip out.png`
-took `white-background.png` from 1.7 MB to 339 KB at display resolution).
+   The script is idempotent and verifies every file by size against the live
+   URL, so it is also the "git is authoritative" reset after any manual
+   docroot edit.
 
 The tool links on the page point at the dashboards (`cluster/dashboards/`);
 `Kagent UI` is `kagent.devinflake.com`, behind the shared `authsecret`
