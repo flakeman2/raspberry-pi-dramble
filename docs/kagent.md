@@ -269,7 +269,7 @@ github.com/flakeman2/kagent-coach (fork)         raspberry-pi-dramble
 ```
 
 The workflow when the app changes, mirroring the Ephesus flow in
-[gitops.md](gitops.md#phase-4-ci):
+[gitops.md](gitops.md#ci-gates):
 
 1. Merge in the fork; its CI builds the ARM64 image and pushes it as
    `ghcr.io/flakeman2/kagent-coach:sha-<7>` (the fork ships no CI yet —
