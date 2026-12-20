@@ -78,9 +78,9 @@ spec:
                 - name: postgres-cluster-trust
                   mountPath: /run/servicedns.podcert.ate.dev
                   readOnly: true
-              - name: coach-tls
-                mountPath: /etc/coach-tls
-                readOnly: true
+                - name: coach-tls
+                  mountPath: /etc/coach-tls
+                  readOnly: true
           volumes:
             # 0600 copies of the projected client identity and trust bundle.
             - name: coach-tls
