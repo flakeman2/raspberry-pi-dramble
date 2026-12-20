@@ -84,3 +84,50 @@ spec:
       port: 80
   tls:
     certResolver: letsencrypt
+---
+# The kagent UI is one nginx pod that serves the SPA and proxies /api, /a2a and
+# /mcp to the controller, so routing the UI Service routes the whole platform
+# surface — all of it behind the shared basic-auth credential. The controller
+# Service itself stays ClusterIP-only. Two routers for the two entryPoints, per
+# the grafana-dashboard comment above: `tls` applies to the whole router, so a
+# single router with both entryPoints would 404 plain HTTP instead of
+# redirecting it.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: kagent-ui
+  namespace: kagent
+spec:
+  entryPoints:
+  - websecure
+  routes:
+  - kind: Rule
+    match: Host(`kagent.devinflake.com`) || Host(`kagent.flakeman2.com`)
+    middlewares:
+    - name: basic-auth
+      namespace: default
+    services:
+    - name: kagent-ui
+      port: 8080
+  tls:
+    certResolver: letsencrypt
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: kagent-ui-redirect
+  namespace: kagent
+spec:
+  entryPoints:
+  - web
+  routes:
+  - kind: Rule
+    match: Host(`kagent.devinflake.com`) || Host(`kagent.flakeman2.com`)
+    middlewares:
+    - name: redirect-to-https
+      namespace: default
+    # Unused: the redirect middleware short-circuits before the service is
+    # called, but IngressRoute requires a service on every route.
+    services:
+    - name: kagent-ui
+      port: 8080

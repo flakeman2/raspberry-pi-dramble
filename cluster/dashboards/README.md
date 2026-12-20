@@ -1,6 +1,6 @@
 # Dashboard IngressRoutes
 
-UI routes for Grafana, Longhorn and Prometheus.
+UI routes for Grafana, Longhorn, Prometheus and the kagent UI.
 
 - `longhorn-dashboard` (namespace `longhorn-system`): `longhorn.devinflake.com`,
   `longhorn.flakeman2.com` → `longhorn-frontend:80`, behind `basic-auth` and
@@ -14,6 +14,16 @@ UI routes for Grafana, Longhorn and Prometheus.
   behind `basic-auth` and `redirect-to-https`. It has no password of its own —
   Prometheus ships none — so the gate is the shared `authsecret` credential.
   DNS needed no work: the DynDNS `*` record already resolves both names.
+- `kagent-ui` (namespace `kagent`): `kagent.devinflake.com`,
+  `kagent.flakeman2.com` → `kagent-ui:8080`, behind `basic-auth` on the HTTPS
+  router plus the usual HTTP→HTTPS redirect pair. The UI pod is an nginx that
+  serves the SPA and proxies `/api`, `/a2a` and `/mcp` to the controller, so
+  this one route publishes the whole platform surface — and the shared
+  `authsecret` credential is the only thing in front of it, because the
+  controller's own auth mode is the chart default `insecure` (see
+  `cluster/kagent/values/kagent.yaml`). The controller Service itself stays
+  ClusterIP-only. DNS needed no work: the DynDNS `*` record already resolves
+  both names.
 
 ```bash
 kubectl apply -f ingressroutes.yaml
