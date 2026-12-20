@@ -17,6 +17,29 @@ spec:
       terminationGracePeriodSeconds: 330
       # Required for the coach_user PostgreSQL certificate — see serviceaccount.yaml.
       serviceAccountName: coach
+      initContainers:
+        # Runs as root so it can read the projected files, installs the key
+        # owned by the app uid (65532, the image's non-root USER) at 0600 -
+        # libpq accepts 0600-or-less when the file's owner is the reader.
+        # Same pattern as the postgres server's tls-bootstrap init container.
+        - name: tls-copy
+          image: docker.io/library/busybox:1.37
+          command: [/bin/sh, -c]
+          args:
+            - |
+              set -eu
+              install -o 65532 -g 65532 -m 0600 /run/postgres.podcert.ate.dev/coach_user.pem /etc/coach-tls/coach_user.pem
+              install -o 65532 -g 65532 -m 0644 /run/servicedns.podcert.ate.dev/trust-bundle.pem /etc/coach-tls/trust-bundle.pem
+              echo "coach TLS identity installed at /etc/coach-tls"
+          volumeMounts:
+            - name: coach-tls
+              mountPath: /etc/coach-tls
+            - name: postgres-client-certificate
+              mountPath: /run/postgres.podcert.ate.dev
+              readOnly: true
+            - name: postgres-cluster-trust
+              mountPath: /run/servicedns.podcert.ate.dev
+              readOnly: true
       containers:
         - name: coach
           image: ghcr.io/flakeman2/kagent-coach:sha-8bcc2fd
