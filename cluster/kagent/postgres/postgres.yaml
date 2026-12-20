@@ -276,9 +276,17 @@ spec:
         # system is starting up" - our own probes being refused - until the
         # kill lands). 120 s of grace, then 4x15 s failures: a real hang
         # still dies within ~3 minutes.
+        # Liveness semantics for a postgres that can be slow to become ready:
+        # pg_isready exits 0 (accepting), 1 (alive, recovering - NOT dead), or
+        # 2 (no response - dead). Only exit 2 fails the probe: recovery on
+        # this hardware takes minutes (the post-crash syncfs of PGDATA on a
+        # Longhorn iSCSI volume), and killing the server mid-recovery - which
+        # the earlier probe did, every 3 minutes - only makes the next
+        # recovery longer. Found live, 2026-12-20, as an infinite
+        # kill-recover loop after the AppArmor fix's node restarts.
         livenessProbe:
           exec:
-            command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            command: [sh, -c, 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"; [ $? -eq 2 ] && exit 1; exit 0']
           initialDelaySeconds: 120
           periodSeconds: 15
           failureThreshold: 4

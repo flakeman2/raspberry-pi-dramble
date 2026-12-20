@@ -26,7 +26,7 @@ projects, and preview environments. Four 4 GB Pis do not have the headroom.
 ## Prerequisite: the Kubernetes upgrade
 
 **Status: met 2026-11-16.** Argo CD 3.6 (2026-11-04) is tested against
-Kubernetes **1.34–1.37**. The cluster now runs k3s **`v1.37.3+k3s1`** (rebuilt
+Kubernetes **1.34–1.37**. The cluster now runs k3s **`v1.37.4+k3s1`** (rebuilt
 2026-11-15, hopped from 1.36.6 on 2026-12-15) — inside that range. Before the rebuild it ran k3s **1.22.5**, EOL
 since 2022, which is exactly why the upgrade had to come first: pinning a
 2022-era Argo CD release would have put an unmaintained controller in charge of

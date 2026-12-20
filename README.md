@@ -36,7 +36,7 @@ pull requests are no longer opened against it. See
 
 | | |
 |---|---|
-| Distribution | k3s `v1.37.3+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
+| Distribution | k3s `v1.37.4+k3s1` (single control plane on `dflake-nettop`, embedded SQLite/kine) |
 | Nodes | 4 × Raspberry Pi 4 Model B (agents) + 1 × CM4 NAS node `kube5` + 1 × x86_64 `dflake-nettop` (tainted server) |
 | Storage | Longhorn `1.13.1`, `longhorn` default StorageClass, 3 replicas — kube5 excluded |
 | NAS | `kube5`: five 4 TB drives, RAID5 `md127` (~14.6 TiB ext4), NFSv4.1 export and Longhorn backup target |
@@ -54,7 +54,7 @@ pull requests are no longer opened against it. See
 > in [docs/cluster-status.md](docs/cluster-status.md), and the plan they came
 > from is [docs/upgrade.md](docs/upgrade.md).
 
-> **Status:** six nodes `Ready` on k3s `v1.37.3+k3s1` (Ubuntu 26.04.1),
+> **Status:** six nodes `Ready` on k3s `v1.37.4+k3s1` (Ubuntu 26.04.1),
 > all five volumes `healthy` with 15 replicas, **all fourteen public hostnames
 > serving valid Let's Encrypt certificates** (7 certificates), Prometheus **29
 > targets / 0 down**. The frozen 2021 stack was retired by a full rebuild on

@@ -38,7 +38,7 @@ no Ansible.
 | Server | `dflake-nettop` (192.168.0.44, x86_64) only — **tainted** `node-role.kubernetes.io/control-plane=true:NoSchedule` |
 | Agents | `kube1`–`kube4` (192.168.0.61–.64, Raspberry Pi 4), `kube5` (192.168.0.65, CM4 NAS node) |
 | Datastore | embedded SQLite/kine at `/var/lib/rancher/k3s/server/db/state.db`, restored from kube1 on 2026-11-21 |
-| k3s version | `v1.37.3+k3s1` |
+| k3s version | `v1.37.4+k3s1` |
 | Server flags | `--disable servicelb --disable local-storage --disable traefik` |
 
 `192.168.0.201` is a MetalLB address announced by the Pis, not the API endpoint;
