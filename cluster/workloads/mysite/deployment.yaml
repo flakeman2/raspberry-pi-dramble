@@ -19,9 +19,25 @@ spec:
     type: RollingUpdate
   template:
     metadata:
+      annotations:
+        # Rolls the pod whenever the homepage ConfigMap content changes; see
+        # configmap-index.yaml for the regeneration one-liner.
+        checksum/mysite-index: eaccf8e10ca006fb
       labels:
         app: mysite-nginx
     spec:
+      # Git owns index.html (ConfigMap mysite-index); the PVC owns the binary
+      # assets. Copy the page over the PVC copy at every pod start - the same
+      # init-container pattern the coach uses for its TLS key copies.
+      initContainers:
+      - name: index-copy
+        image: docker.io/library/busybox:1.37
+        command: ["sh", "-c", "cp /config/index.html /usr/share/nginx/html/index.html && chmod 644 /usr/share/nginx/html/index.html"]
+        volumeMounts:
+        - mountPath: /config
+          name: index-html
+        - mountPath: /usr/share/nginx/html
+          name: mysite-nginx-volume
       containers:
       # Pinned from :latest on 2026-11-17 (action item 9). The running image's
       # index digest matched both `latest` and `1.31.8`, so this changes nothing
@@ -74,3 +90,7 @@ spec:
           defaultMode: 420
           name: nginx-conf
         name: nginx-conf
+      - configMap:
+          defaultMode: 420
+          name: mysite-index
+        name: index-html
