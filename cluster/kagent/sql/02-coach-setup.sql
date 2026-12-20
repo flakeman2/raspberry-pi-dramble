@@ -35,5 +35,5 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'coach')
 -- would give it nothing. This is read-only, which is all that command needs.
 GRANT USAGE ON SCHEMA kagent TO coach_user;
 GRANT SELECT ON ALL TABLES IN SCHEMA kagent TO coach_user;
-ALTER DEFAULT PRIVILEGES FOR ROLE kagent_owner_role IN SCHEMA kagent
+ALTER DEFAULT PRIVILEGES FOR ROLE :kagent_owner_role IN SCHEMA kagent
     GRANT SELECT ON TABLES TO coach_user;
