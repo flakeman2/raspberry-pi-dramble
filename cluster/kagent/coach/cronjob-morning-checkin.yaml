@@ -41,20 +41,22 @@ spec:
                   readOnly: true
           containers:
             - name: checkin
-              image: ghcr.io/flakeman2/kagent-coach:sha-0b2e2f6
+              image: ghcr.io/flakeman2/kagent-coach:sha-403b2e7
               imagePullPolicy: IfNotPresent
               args: ["send-event", "morning"]
               envFrom:
                 - secretRef:
                     name: coach-db
               env:
-                # kagent 1.0 replaces the 0.x /api/a2a/ prefix with /agents/.
-                # TODO(verify): The v1.0.0 image must send A2A-Version: 1.0;
-                # the 0.10 source client did not set that required header.
+                # kagent 1.0 replaces the 0.x /api/a2a/ prefix with /agents/; the
+                # image (sha-0b2e2f6+) also speaks the 1.0 wire names (SendMessage,
+                # ROLE_USER, flat parts, TASK_STATE_*) and sends the required
+                # A2A-Version header - verified live against the controller.
                 - name: COACH_A2A_URL
                   value: http://kagent-controller.kagent:8083/agents/kagent/coach
-                # TODO(verify): kagent 1.0 Session contextIds are existing UUIDs.
-                # Confirm the image resolves this alias, or substitute the Session UUID.
+                # The one kagent Session every sender writes into, minted once via
+                # the controller's gRPC API (kagent agent session create --agent
+                # coach); its UUID is also the A2A contextId.
                 - name: COACH_SESSION
                   value: 01a294f6-ca78-772a-816b-4b25849e0c06
                 - name: ATHLETE_TZ

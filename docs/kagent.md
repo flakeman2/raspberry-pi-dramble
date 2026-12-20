@@ -236,7 +236,7 @@ its `justfile` (a k3d local-demo harness); plain commands throughout:
 |---|---|---|---|
 | Speak the A2A 1.0 wire protocol, not just the version header | a2a-go v2 (shipped in 1.0.1) renamed the whole JSON-RPC surface to mirror its gRPC binding: method `SendMessage` (not `message/send`), role `ROLE_USER`, states `TASK_STATE_*`, flat parts with no `kind` field, and the result in a `{"task"/"message": …}` envelope. The v0 names are hard server-side errors (`METHOD_NOT_FOUND`, `INVALID_PARAMS`) | `coach/src/coach/a2a.py` | **done** — header in [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1), wire names in [kagent-coach#4](https://github.com/flakeman2/kagent-coach/pull/4); verified turn-by-turn against the live 1.0.1 controller |
 | Resolve the session alias to a real Session UUID | 1.0 looks up an **existing** Session and validates `contextId` as a UUID; `athlete` is not one. The session is created once (UI or controller API) and its UUID lands in `COACH_SESSION` for both pod specs | `a2a.py` guard + `COACH_SESSION` in `deployment.yaml` / `cronjob-morning-checkin.yaml` | **done** — [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1) |
-| Rewrite the `coach memory` reader | 0.10 queried table `event` as JSON; 1.0.1 stores events in `session_task_event` keyed by `history_id`, with `data` as **protobuf-marshaled `a2a.Task`** (`go/core/internal/database/task_events.go`) — no SQL/JSON walk can read it | `coach/src/coach/cli.py` | **pending, by design** — needs the live controller: either a pure-HTTP reader via its session/task API (preferred, no new deps) or A2A proto decoding |
+| Rewrite the `coach memory` reader | 0.10 queried table `event` as JSON for ADK compaction summaries. In 1.0.1 that is structurally impossible: the ADK session (tool calls, compaction summaries) lives in SQLite on the actor's `durableDir` **inside its sandbox** (`go/adk/pkg/session/local.go`), and the controller's SessionService exposes no event access — an upstream gap. What the controller does serve is the A2A projection of every turn over the gateway | `coach/src/coach/cli.py` + `a2a.py` | **done** — [kagent-coach#5](https://github.com/flakeman2/kagent-coach/pull/5): `ListTasks {contextId, includeArtifacts}` returns the two-way transcript (user message, state, timestamps, per-turn token usage, coach reply); `memory` prints it. Verified live; `KAGENT_DATABASE_URL` dropped |
 
 The A2A **URL** is settled and already in the manifests:
 `http://kagent-controller.kagent:8083/agents/kagent/coach` — 1.0 registers
@@ -351,7 +351,6 @@ Still open:
 - The coach's `ask_user` answer path — it fires only when a turn parks
   `TASK_STATE_INPUT_REQUIRED`, and no turn has yet; the hitl/v1 payload
   fields are carried over from 0.10.
-- The `coach memory` reader (the porting table above).
 - Resource sizing on 8 GiB nodes under real model traffic.
 
 Platform lessons found live (kept as rules):
