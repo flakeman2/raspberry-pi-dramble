@@ -21,7 +21,7 @@ spec:
           serviceAccountName: coach
           containers:
             - name: checkin
-              image: ghcr.io/flakeman2/kagent-coach:v1.0.0
+              image: ghcr.io/flakeman2/kagent-coach:sha-8bcc2fd
               imagePullPolicy: IfNotPresent
               args: ["send-event", "morning"]
               envFrom:
