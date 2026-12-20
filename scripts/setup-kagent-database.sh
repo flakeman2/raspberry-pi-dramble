@@ -70,7 +70,8 @@ psql_exec --single-transaction \
   --file=- < "$sql_dir/01-substrate-setup.sql"
 
 echo "== coach login and database (no transaction: CREATE DATABASE) =="
-psql_exec --file=- < "$sql_dir/02-coach-setup.sql"
+psql_exec --set=kagent_owner_role=kagent_owner \
+  --file=- < "$sql_dir/02-coach-setup.sql"
 
 echo "== verify =="
 psql_exec --command="SELECT rolname, rolcanlogin, rolpassword IS NULL AS passwordless FROM pg_authid WHERE rolname IN ('kagent_owner_user','kagent_readwrite_user','substrate_owner_user','substrate_readwrite_user','coach_user') ORDER BY 1;"
