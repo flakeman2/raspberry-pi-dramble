@@ -29,7 +29,7 @@ There is deliberately no `configmap-prompts.yaml`: `AgentTemplate` supports a Co
 - Secret `kagent-model` must exist in `kagent` with key `MODEL_API_KEY`. It is intentionally not managed here.
 - The PodCertificate and ServiceDNS certificate infrastructure must support the two requested signers, and the live ClusterTrustBundle labeled `podcert.ate.dev/canarying=live` must exist.
 - PostgreSQL must map the pod certificate to `coach_user`. Create database `coach` before starting the workload and grant `coach_user` enough access there for the app's schema migrations. The app also connects to database `kagent` during startup and for read-only `coach memory` access, so grant the necessary connect/read access there without owner rights.
-- Image `ghcr.io/flakeman2/kagent-coach:v1.0.0` must contain a kagent 1.0-compatible A2A client; see the open items below.
+- Image `ghcr.io/flakeman2/kagent-coach:sha-8bcc2fd` (built by the fork's CI, the seam in docs/kagent.md) must contain a kagent 1.0-compatible A2A client; see the open items below.
 
 The `coach` namespace is **not** created here: it lives in
 `cluster/kagent/prereqs/namespace.yaml` alongside the other three, so two
