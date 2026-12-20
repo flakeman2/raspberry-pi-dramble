@@ -42,7 +42,7 @@ spec:
               readOnly: true
       containers:
         - name: coach
-          image: ghcr.io/flakeman2/kagent-coach:sha-8bcc2fd
+          image: ghcr.io/flakeman2/kagent-coach:sha-0b2e2f6
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           envFrom:

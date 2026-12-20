@@ -234,7 +234,7 @@ its `justfile` (a k3d local-demo harness); plain commands throughout:
 
 | Change | Why | Where | Status |
 |---|---|---|---|
-| Send `A2A-Version: 1.0` and handle the 1.0 response shapes | 1.0.1 requires the header; the 0.10 client does not send it | `coach/src/coach/a2a.py` | **done** — [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1) |
+| Speak the A2A 1.0 wire protocol, not just the version header | a2a-go v2 (shipped in 1.0.1) renamed the whole JSON-RPC surface to mirror its gRPC binding: method `SendMessage` (not `message/send`), role `ROLE_USER`, states `TASK_STATE_*`, flat parts with no `kind` field, and the result in a `{"task"/"message": …}` envelope. The v0 names are hard server-side errors (`METHOD_NOT_FOUND`, `INVALID_PARAMS`) | `coach/src/coach/a2a.py` | **done** — header in [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1), wire names in [kagent-coach#4](https://github.com/flakeman2/kagent-coach/pull/4); verified turn-by-turn against the live 1.0.1 controller |
 | Resolve the session alias to a real Session UUID | 1.0 looks up an **existing** Session and validates `contextId` as a UUID; `athlete` is not one. The session is created once (UI or controller API) and its UUID lands in `COACH_SESSION` for both pod specs | `a2a.py` guard + `COACH_SESSION` in `deployment.yaml` / `cronjob-morning-checkin.yaml` | **done** — [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1) |
 | Rewrite the `coach memory` reader | 0.10 queried table `event` as JSON; 1.0.1 stores events in `session_task_event` keyed by `history_id`, with `data` as **protobuf-marshaled `a2a.Task`** (`go/core/internal/database/task_events.go`) — no SQL/JSON walk can read it | `coach/src/coach/cli.py` | **pending, by design** — needs the live controller: either a pure-HTTP reader via its session/task API (preferred, no new deps) or A2A proto decoding |
 
@@ -333,15 +333,29 @@ our RustFS allow-list are real isolation, not comments. Two consequences:
 
 ## Known-unverified
 
-Render-validated only, until the cluster is on 1.37:
+Closed live on 2026-12-20 (k3s 1.37.4 + kagent 1.0.1):
 
 - The whole Substrate identity flow (pool issuance, `ate-api-authentication`
-  issuer form, mTLS between components).
-- The coach end to end, which also needs the app-source changes above. Its A2A
-  path is source-verified, but no request has been made against a live 1.0
-  controller.
-- gVisor sandboxing on arm64 Pi kernels (`ateworker-gvisor:v1.0.0`). If workers
-  fail to start, the WorkerPool's sandbox class is the first thing to inspect.
+  issuer form, mTLS between components) — exercised end to end by session
+  creation via the controller's gRPC API and a completed coaching turn.
+- The coach end to end over A2A — verified turn-by-turn against the live
+  controller: the v0 wire names fail with `METHOD_NOT_FOUND` /
+  `INVALID_PARAMS`, and the A2A 1.0 wire names return `TASK_STATE_COMPLETED`
+  with a coaching reply (the porting table above).
+- gVisor sandboxing on arm64 Pi kernels (`ateworker-gvisor:v1.0.0`) — the
+  session reached `RUNTIME_STATE_READY`, and its turns run through the
+  `gvisor-default` sandbox on a Pi.
+
+Still open:
+
+- The coach's `ask_user` answer path — it fires only when a turn parks
+  `TASK_STATE_INPUT_REQUIRED`, and no turn has yet; the hitl/v1 payload
+  fields are carried over from 0.10.
+- The `coach memory` reader (the porting table above).
+- Resource sizing on 8 GiB nodes under real model traffic.
+
+Platform lessons found live (kept as rules):
+
 - **ARMv8.0 versus AL2023-based images** — found live, not predicted, on
   2026-12-18: the `rustfs-bucket-init` Job originally used
   `amazon/aws-cli:2.38.5`, and its Amazon-Linux-2023 glibc requires ARMv8.2
@@ -380,4 +394,3 @@ Render-validated only, until the cluster is on 1.37:
   the projected files rotate, then reloads the server. Verified by
   reproducing the `could not load server certificate file` FATAL under arm64
   emulation with the exact projected-file mode before writing the fix.
-- Resource sizing on 8 GiB nodes under real model traffic.
