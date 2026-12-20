@@ -47,7 +47,8 @@ spec:
   #   substrate-crds     CustomResourceDefinition (3)
   #   kagent             ClusterRole (3), ClusterRoleBinding (3)
   #   substrate          ClusterRole (3), ClusterRoleBinding (3),
-  #                      ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding
+  #                      ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding,
+  #                      SandboxConfig (gvisor-default)
   #   substrate-atelet   ClusterRole, ClusterRoleBinding
   #   substrate-podcert  ClusterRole, ClusterRoleBinding
   #   prereqs            Namespace
@@ -55,7 +56,11 @@ spec:
   # No ClusterTrustBundle, RuntimeClass or PriorityClass is applied by Argo CD:
   # trust bundles are written at runtime by the podcert controller, and gVisor
   # sandboxing is expressed through SandboxConfig, not a RuntimeClass object.
-  # Re-derive this list after any chart version bump, the same way.
+  # (The first wave-0 sync was rejected for exactly that SandboxConfig: the
+  # comment above named it in prose, but the derived list below omitted it —
+  # the substrate release emits it, the atelet release does not. Found live,
+  # 2026-12-19.) Re-derive this list after any chart version bump, the same
+  # way, and trust the rendered manifests over prose.
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
@@ -69,6 +74,8 @@ spec:
       kind: ValidatingAdmissionPolicy
     - group: admissionregistration.k8s.io
       kind: ValidatingAdmissionPolicyBinding
+    - group: ate.dev
+      kind: SandboxConfig
 
   # LimitRange stays denied (same reasoning as in `dramble`); ResourceQuota is
   # allowed solely for the atelet critical-pods quota described above.
