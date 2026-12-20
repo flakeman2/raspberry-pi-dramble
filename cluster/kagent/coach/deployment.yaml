@@ -79,6 +79,10 @@ spec:
             - name: seed
               mountPath: /seed
               readOnly: true
+            # The 0600 copies the app reads; created by the tls-copy init container.
+            - name: coach-tls
+              mountPath: /etc/coach-tls
+              readOnly: true
             - name: postgres-client-certificate
               mountPath: /run/postgres.podcert.ate.dev
               readOnly: true
@@ -86,6 +90,11 @@ spec:
               mountPath: /run/servicedns.podcert.ate.dev
               readOnly: true
       volumes:
+        # 0600 copies of the projected client identity and trust bundle —
+        # libpq refuses a group/world-readable private key unless root-owned;
+        # the projected volume can only ever be 0640 group-owned.
+        - name: coach-tls
+          emptyDir: {}
         - name: events
           configMap:
             name: coach-events
