@@ -473,6 +473,45 @@ the last agent, the volume engines were rotated to 1.13.1 by setting
 moved all 25 references in 60 s without dropping a volume. Post-hop: 6/6 nodes
 `v1.37.3+k3s1`, 5/5 volumes `healthy`, 17 Argo applications Synced/Healthy.
 
+### Patch hop to v1.37.4+k3s1 (2026-12-20) — the AppArmor signal bug
+
+**Executed 2026-12-20**, server first then agents one at a time. The reason
+is upstream **k3s#15079**: on Ubuntu 26.04 hosts (where
+`kernel.apparmor_restrict_unprivileged_unconfined=1` is the distro default),
+runc's profile transition becomes an AppArmor **stack**, labeling every
+container `cri-containerd.apparmor.d//&unconfined` — and containerd's
+default profile grants `signal` only to the *unstacked* name. Net effect:
+**no signal between two processes inside any container ever succeeds.**
+On this cluster that one bug produced five stacked failures, each found live
+and fixed in isolation before the cause was identified:
+
+| Victim | Symptom | Fix (all superseded by the patch hop) |
+|---|---|---|
+| `rustfs-bucket-init` | `Fatal glibc error` before running a command | rclone image (#122) |
+| postgres server | `could not load server certificate … Permission denied` | 0600-copy bootstrap (#123) |
+| postgres entrypoint | gosu re-exec hangs, 100% CPU, silent, exit 2 | run as uid 70, PID 1 (#124, #126) |
+| postgres recovery | `could not signal for checkpoint: Permission denied` — recovery can never finish | AppArmor fix (this hop) |
+| coach client | libpq refuses the 0640 projected key | 0600-copy init (#132, #133) |
+
+**The fix itself needed a fix.** k3s v1.37.4+k3s1 ships containerd
+v2.3.8-k3s1 with the upstream patch ("apparmor: allow signals and ptrace
+for unconfined stacked peers") — but `LoadDefaultProfile` in containerd
+only generates the profile **if one does not already exist under that name**,
+and the kernel had the old, broken profile loaded from the v1.37.3 era. The
+hop alone changed nothing. The cure was a kernel-level profile replacement:
+
+```bash
+sudo apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d
+```
+
+where that file is the corrected profile text, rendered from containerd
+v2.3.8-k3s1's own template (`contrib/apparmor/template.go`). Vendored in
+this repository at `cluster/apparmor/cri-containerd.apparmor.d`; the
+install scripts install and load it — a fresh node built from these scripts
+never sees the bug. Applied to all six nodes 2026-12-20; verified with
+busybox signal probes (`kill` of its own child) on every node, then by
+postgres completing crash recovery in 10 s and the coach reaching 1/1 Running.
+
 Pre-flight, all mandatory:
 
 ```bash

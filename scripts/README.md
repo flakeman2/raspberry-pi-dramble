@@ -59,7 +59,7 @@ If a component has no tested-range row at all, the result is an **error, not
 an absence**: the B2 table is explicitly "verified anchors, not the full
 path", so an unknown version must never read as "no constraint".
 
-All scripts honour `K3S_VERSION` (default `v1.37.3+k3s1`). See
+All scripts honour `K3S_VERSION` (default `v1.37.4+k3s1`). See
 [../docs/redeploy.md](../docs/redeploy.md) for the full sequence and
 prerequisites.
 

@@ -88,7 +88,7 @@ it — `mysite-content` is RWX.
 
 ## Headline
 
-- Six `Ready` nodes on **k3s `v1.37.3+k3s1`** / Ubuntu 26.04.1 / containerd
+- Six `Ready` nodes on **k3s `v1.37.4+k3s1`** / Ubuntu 26.04.1 / containerd
   `2.3.7-k3s1`, **no pressure conditions**, no failing APIServices.
 - The stack is **fully supported** and matches the repository pins exactly.
 - **81 workload pods**, all `Running` or `Completed` — nothing pending,
@@ -102,7 +102,7 @@ it — `mysite-content` is RWX.
 
 | Component | Version | Installed via |
 |---|---|---|
-| k3s | `v1.37.3+k3s1` | `scripts/install-server.sh` / `install-agent.sh` |
+| k3s | `v1.37.4+k3s1` | `scripts/install-server.sh` / `install-agent.sh` |
 | Longhorn | `1.13.1` | upstream `deploy/longhorn.yaml` |
 | MetalLB | `0.16.2` | vendored native manifest + `IPAddressPool`/`L2Advertisement` |
 | Traefik | chart `42.4.1` / app `v3.7.19` | Helm release `traefik` |

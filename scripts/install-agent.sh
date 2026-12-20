@@ -12,7 +12,7 @@
 # This script installs only the agent.
 set -euo pipefail
 
-K3S_VERSION="${K3S_VERSION:-v1.37.3+k3s1}"
+K3S_VERSION="${K3S_VERSION:-v1.37.4+k3s1}"
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "run as root (sudo $0)" >&2
@@ -32,6 +32,19 @@ curl -sfL https://get.k3s.io | \
   INSTALL_K3S_VERSION="${K3S_VERSION}" \
   INSTALL_K3S_EXEC="agent" \
   sh -
+
+# Load the corrected container AppArmor profile before k3s starts.
+# See cluster/apparmor/README.md: without this, on Ubuntu 26.04 hosts no
+# signal between processes inside any container succeeds (k3s#15079), which
+# breaks gosu, postgres recovery and every multi-process server.
+PROFILE="$(dirname "$0")/../cluster/apparmor/cri-containerd.apparmor.d"
+if [ -x /usr/sbin/apparmor_parser ]; then
+  install -D -m 0644 "$PROFILE" /etc/apparmor.d/cri-containerd.apparmor.d
+  apparmor_parser -r /etc/apparmor.d/cri-containerd.apparmor.d \
+    || echo "WARNING: apparmor_parser failed; intra-container signals will be broken (k3s#15079)" >&2
+else
+  echo "NOTE: apparmor_parser not found; skipping profile load" >&2
+fi
 
 systemctl disable --now k3s 2>/dev/null || true
 systemctl enable --now k3s-agent

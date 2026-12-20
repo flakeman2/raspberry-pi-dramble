@@ -92,12 +92,12 @@ rebuild; see [upgrade.md](upgrade.md).
 
 | Hostname | IP | Role | State |
 |---|---|---|---|
-| `dflake-nettop` | 192.168.0.44 | k3s server (control plane), x86_64, tainted | **Ready**, `v1.37.3+k3s1` |
-| `kube1` | 192.168.0.61 | k3s agent (was the control plane until 2026-11-21) | **Ready**, `v1.37.3+k3s1` |
-| `kube2` | 192.168.0.62 | k3s agent | **Ready**, `v1.37.3+k3s1` (only `k3s-agent.service` exists now) |
-| `kube3` | 192.168.0.63 | k3s agent | **Ready**, `v1.37.3+k3s1` |
-| `kube4` | 192.168.0.64 | k3s agent | **Ready**, `v1.37.3+k3s1` |
-| `kube5` | 192.168.0.65 | k3s agent, NAS (`md127`), Longhorn backup target | **Ready**, `v1.37.3+k3s1` |
+| `dflake-nettop` | 192.168.0.44 | k3s server (control plane), x86_64, tainted | **Ready**, `v1.37.4+k3s1` |
+| `kube1` | 192.168.0.61 | k3s agent (was the control plane until 2026-11-21) | **Ready**, `v1.37.4+k3s1` |
+| `kube2` | 192.168.0.62 | k3s agent | **Ready**, `v1.37.4+k3s1` (only `k3s-agent.service` exists now) |
+| `kube3` | 192.168.0.63 | k3s agent | **Ready**, `v1.37.4+k3s1` |
+| `kube4` | 192.168.0.64 | k3s agent | **Ready**, `v1.37.4+k3s1` |
+| `kube5` | 192.168.0.65 | k3s agent, NAS (`md127`), Longhorn backup target | **Ready**, `v1.37.4+k3s1` |
 
 `rpi-argon` (192.168.0.37) and `rpi-retropie` (192.168.0.7) were removed from
 the cluster on 2026-11-14 and are not part of the rebuild.

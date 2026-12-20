@@ -3,7 +3,7 @@
 The chicken-and-egg step: Argo CD cannot install itself, so this directory holds
 the one remaining imperative action. Everything after this is Git.
 
-**Prerequisite met 2026-11-16** — the cluster runs k3s `v1.37.3+k3s1`, inside
+**Prerequisite met 2026-11-16** — the cluster runs k3s `v1.37.4+k3s1`, inside
 Argo CD 3.6's tested range; see
 [../../docs/gitops.md](../../docs/gitops.md).
 
