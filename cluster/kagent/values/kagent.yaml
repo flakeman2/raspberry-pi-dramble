@@ -13,9 +13,18 @@
 config:
   server:
     grpcReflection: true
-    # auth.mode stays at the chart default `insecure`: the UI and controller
-    # Service are ClusterIP-only and reached with `kubectl port-forward`.
-    # Do not put an IngressRoute in front of them without setting auth first.
+    # auth.mode stays at the chart default `insecure`: the controller Service is
+    # ClusterIP-only and the API is meant for in-cluster callers. The UI IS
+    # published (cluster/dashboards/ingressroutes.yaml: kagent.devinflake.com /
+    # kagent.flakeman2.com) behind the shared Traefik basic-auth credential
+    # (`authsecret` in default) — the same single gate Longhorn and Prometheus
+    # use. The UI pod's nginx proxies /api, /a2a and /mcp to the controller, so
+    # everything publicly routed crosses that gate; the controller itself is
+    # never routed directly. Residual risk, accepted 2026-12-20: anyone with the
+    # admin password has full control of the agent platform (invoke agents, read
+    # and write sessions, spend model tokens). Keep the authsecret password
+    # strong, and treat the chart's real auth modes (oauth2-proxy /
+    # trusted-proxy) as the upgrade path if that stops being acceptable.
   substrate:
     apiEndpoint: dns:///api.ate-system.svc:443
     routerUrl: https://atenet-router.ate-system.svc:443
