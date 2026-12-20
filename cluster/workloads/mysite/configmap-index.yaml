@@ -1,9 +1,10 @@
 # The homepage (index.html), owned by git so that every edit is a PR.
 #
 # The PVC (mysite-content) keeps the binary assets - photos, icons, the
-# webmanifest - because those do not diff. This ConfigMap carries the page
-# itself, and the Deployment's index-copy initContainer copies it over the
-# PVC's copy at every pod start, so git is authoritative for the HTML.
+# webmanifest, white-background.png - because those do not diff. This
+# ConfigMap carries the page itself, and the Deployment's index-copy
+# initContainer copies it over the PVC's copy at every pod start, so git is
+# authoritative for the HTML.
 #
 # After editing the HTML, update the Deployment's `checksum/mysite-index`
 # annotation or the running pod will keep serving the old page:
@@ -157,18 +158,21 @@ data:
     	<div id="body">
     		<!-- Body start -->
             <h1>Flake Dramble</h1>
+                <span class="hero-images">
+                    <img src="white-background.png" alt="">
+                    <img src="rpi1.jpeg" alt="Raspberry Pi logo">
+                    <img src="raspberry-pi-dramble-hero-2019.jpg" alt="The Dramble: four Raspberry Pi 4 boards in an acrylic and brass rack on a PoE switch, 2019" loading="lazy">
+                </span>
     		<p>
                 <a href="https://blog.devinflake.com/">Flake Blog</a>
                 <br>
                 <a href="https://github.com/flakeman2/raspberry-pi-dramble" target="_blank" rel="noopener noreferrer">raspberry-pi-dramble on GitHub</a>
                 <br>
+                <a href="https://github.com/flakeman2/kagent-coach" target="_blank" rel="noopener noreferrer">kagent-coach on GitHub</a>
+                <br>
                 <a href="https://github.com/flakeman2/Ephesus" target="_blank" rel="noopener noreferrer">Ephesus on GitHub</a>
                 <br>
             </p>
-                <span class="hero-images">
-                    <img src="rpi1.jpeg" alt="Raspberry Pi logo">
-                    <img src="raspberry-pi-dramble-hero-2019.jpg" alt="The Dramble: four Raspberry Pi 4 boards in an acrylic and brass rack on a PoE switch, 2019" loading="lazy">
-                </span>
             <div class="tool-links">
                 <div>
                     <a href="https://grafana.devinflake.com/" target="_blank" rel="noopener noreferrer">Grafana</a>
