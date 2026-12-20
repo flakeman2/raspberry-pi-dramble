@@ -232,11 +232,11 @@ this repository — and they are the remaining blocker for actually running it.
 Ignore the fork's `infra/` (the Pulumi program these manifests replace) and
 its `justfile` (a k3d local-demo harness); plain commands throughout:
 
-| Change | Why | Where |
-|---|---|---|
-| Send `A2A-Version: 1.0` and handle the 1.0 response shapes | 1.0.1 requires the header; the 0.10 client does not send it | `coach/src/coach/a2a.py` |
-| Resolve the session alias to a real Session UUID | 1.0 looks up an **existing** Session and validates `contextId` as a UUID; `athlete` is not one. Alternative: create the Session once and hardcode its UUID in both pod specs | `a2a.py`, or `COACH_SESSION` in `deployment.yaml` / `cronjob-morning-checkin.yaml` |
-| Rewrite the `coach memory` reader | 0.10 queried table `event`; 1.0.1 stores compaction in `session_task_event` with a different key and payload layout | `coach/src/coach/cli.py`, `store.py` |
+| Change | Why | Where | Status |
+|---|---|---|---|
+| Send `A2A-Version: 1.0` and handle the 1.0 response shapes | 1.0.1 requires the header; the 0.10 client does not send it | `coach/src/coach/a2a.py` | **done** — [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1) |
+| Resolve the session alias to a real Session UUID | 1.0 looks up an **existing** Session and validates `contextId` as a UUID; `athlete` is not one. The session is created once (UI or controller API) and its UUID lands in `COACH_SESSION` for both pod specs | `a2a.py` guard + `COACH_SESSION` in `deployment.yaml` / `cronjob-morning-checkin.yaml` | **done** — [kagent-coach#1](https://github.com/flakeman2/kagent-coach/pull/1) |
+| Rewrite the `coach memory` reader | 0.10 queried table `event` as JSON; 1.0.1 stores events in `session_task_event` keyed by `history_id`, with `data` as **protobuf-marshaled `a2a.Task`** (`go/core/internal/database/task_events.go`) — no SQL/JSON walk can read it | `coach/src/coach/cli.py` | **pending, by design** — needs the live controller: either a pure-HTTP reader via its session/task API (preferred, no new deps) or A2A proto decoding |
 
 The A2A **URL** is settled and already in the manifests:
 `http://kagent-controller.kagent:8083/agents/kagent/coach` — 1.0 registers
@@ -248,6 +248,40 @@ is omitted because v1alpha3 ties it to a separate tail-retention strategy that
 requires `tokenThreshold`; runtime sizing moved to `config.runtimeDefaults`;
 and `config.sessions.idleTtl` is raised from seven days to a year so the single
 long-lived session is not expired out from under the coach.
+
+### The repository seam
+
+The coach is an **app repo**, the same pattern as Ephesus (the jekyll site)
+and `blog-cms-api`: its fork owns the source, the tests and the image build;
+this repository owns the manifests, the pinned image tag and this runbook.
+Moving the app source in here was considered and rejected — the fork
+relationship with `adamgordonbell/kagent-coach` is load-bearing while
+kagent 1.0 is young (upstream's own Go source is how the port's ground
+truth was established), and the CI toolchains differ (uv/pytest/ruff versus
+kubeconform/gitleaks/actionlint).
+
+```
+github.com/flakeman2/kagent-coach (fork)         raspberry-pi-dramble
+  coach/src  (app, ~1.3k lines)      ──image──▶  cluster/kagent/coach/*.yaml
+  pytest + ruff + arm64 buildx                     (pins ghcr.io/flakeman2/
+  port/kagent-1.0 branch                            kagent-coach:sha-<7>)
+                                                   docs/kagent.md (this page)
+```
+
+The workflow when the app changes, mirroring the Ephesus flow in
+[gitops.md](gitops.md#ci-gates):
+
+1. Merge in the fork; its CI builds the ARM64 image and pushes it as
+   `ghcr.io/flakeman2/kagent-coach:sha-<7>` (the fork ships no CI yet —
+   that is the one open piece of the seam).
+2. Open the bump PR here: update the image tag in
+   `cluster/kagent/coach/deployment.yaml` (and the CronJob's, once the
+   memory reader settles where that pod's image lives).
+3. Argo CD syncs; the wave-2 gate applies.
+
+Until the fork's CI exists, step 1 is the same
+`docker buildx build --platform linux/arm64 -t ghcr.io/flakeman2/kagent-coach:sha-<7> --push .`
+by hand that [blog-rebuild.md](blog-rebuild.md) documents for Ephesus.
 
 ## Verify
 
