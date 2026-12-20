@@ -56,7 +56,7 @@ spec:
                 # TODO(verify): kagent 1.0 Session contextIds are existing UUIDs.
                 # Confirm the image resolves this alias, or substitute the Session UUID.
                 - name: COACH_SESSION
-                  value: athlete
+                  value: 01a294f6-ca78-772a-816b-4b25849e0c06
                 - name: ATHLETE_TZ
                   value: America/Denver
               resources:
