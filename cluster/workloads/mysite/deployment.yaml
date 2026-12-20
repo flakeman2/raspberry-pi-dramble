@@ -22,7 +22,7 @@ spec:
       annotations:
         # Rolls the pod whenever the homepage ConfigMap content changes; see
         # configmap-index.yaml for the regeneration one-liner.
-        checksum/mysite-index: a854dfc3cd8ddd7d
+        checksum/mysite-index: 5ad89f4fd5741b0b
       labels:
         app: mysite-nginx
     spec:

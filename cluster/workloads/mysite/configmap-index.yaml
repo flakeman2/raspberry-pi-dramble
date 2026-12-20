@@ -104,34 +104,41 @@ data:
           color: #2d8653;
           border-bottom: 1px solid #2d8653;
         }
-        .hero-images {
+        /* Three columns: one image per column, its links directly beneath. */
+        .site-columns {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(170px, 1fr));
+            gap: 16px 32px;
+            align-items: start;
+            justify-items: center;
+            margin: 10px 0;
+        }
+        .site-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        /* Fixed-height image zone so every column's links start at the same line. */
+        .site-col .img-wrap {
+            height: 320px;
             display: flex;
             align-items: center;
             justify-content: center;
-            flex-wrap: wrap;
-            gap: 32px;
-            margin: 10px 0;
         }
-        .hero-images img {
-            max-height: 320px;
+        .site-col .img-wrap img {
+            max-height: 100%;
             max-width: 100%;
             width: auto;
             height: auto;
         }
-        /* Tool links sit below the images in two columns. */
-        .tool-links {
-            display: flex;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 16px 64px;
-            margin-top: 8px;
-        }
-        .tool-links > div {
-            min-width: 170px;
-        }
-        .tool-links a {
+        .site-col a {
             display: block;
             padding: 4px 0;
+        }
+        @media (max-width: 720px) {
+            .site-columns {
+                grid-template-columns: 1fr;
+            }
         }
     	</style>
     
@@ -158,29 +165,25 @@ data:
     	<div id="body">
     		<!-- Body start -->
             <h1>Flake Dramble</h1>
-                <span class="hero-images">
-                    <img src="white-background.png" alt="">
-                    <img src="rpi1.jpeg" alt="Raspberry Pi logo">
-                    <img src="raspberry-pi-dramble-hero-2019.jpg" alt="The Dramble: four Raspberry Pi 4 boards in an acrylic and brass rack on a PoE switch, 2019" loading="lazy">
-                </span>
     		<p>
                 <a href="https://blog.devinflake.com/">Flake Blog</a>
-                <br>
-                <a href="https://github.com/flakeman2/raspberry-pi-dramble" target="_blank" rel="noopener noreferrer">raspberry-pi-dramble on GitHub</a>
-                <br>
-                <a href="https://github.com/flakeman2/kagent-coach" target="_blank" rel="noopener noreferrer">kagent-coach on GitHub</a>
-                <br>
-                <a href="https://github.com/flakeman2/Ephesus" target="_blank" rel="noopener noreferrer">Ephesus on GitHub</a>
-                <br>
             </p>
-            <div class="tool-links">
-                <div>
+            <div class="site-columns">
+                <div class="site-col">
+                    <div class="img-wrap"><img src="white-background.png" alt=""></div>
+                    <a href="https://github.com/flakeman2/raspberry-pi-dramble" target="_blank" rel="noopener noreferrer">raspberry-pi-dramble on GitHub</a>
+                    <a href="https://github.com/flakeman2/kagent-coach" target="_blank" rel="noopener noreferrer">kagent-coach on GitHub</a>
+                    <a href="https://github.com/flakeman2/Ephesus" target="_blank" rel="noopener noreferrer">Ephesus on GitHub</a>
+                </div>
+                <div class="site-col">
+                    <div class="img-wrap"><img src="rpi1.jpeg" alt="Raspberry Pi logo"></div>
                     <a href="https://grafana.devinflake.com/" target="_blank" rel="noopener noreferrer">Grafana</a>
                     <a href="https://prometheus.devinflake.com/" target="_blank" rel="noopener noreferrer">Prometheus</a>
                     <a href="https://argocd.devinflake.com/" target="_blank" rel="noopener noreferrer">Argo CD</a>
                     <a href="https://kagent.devinflake.com/" target="_blank" rel="noopener noreferrer">Kagent UI</a>
                 </div>
-                <div>
+                <div class="site-col">
+                    <div class="img-wrap"><img src="raspberry-pi-dramble-hero-2019.jpg" alt="The Dramble: four Raspberry Pi 4 boards in an acrylic and brass rack on a PoE switch, 2019" loading="lazy"></div>
                     <a href="https://longhorn.devinflake.com/#/dashboard" target="_blank" rel="noopener noreferrer">Longhorn UI</a>
                     <a href="https://traefik.devinflake.com/" target="_blank" rel="noopener noreferrer">Traefik UI</a>
                     <a href="https://devinflake.com/whoami" target="_blank" rel="noopener noreferrer">Whoami Demo App</a>
