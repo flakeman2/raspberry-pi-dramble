@@ -41,7 +41,7 @@ spec:
                   readOnly: true
           containers:
             - name: checkin
-              image: ghcr.io/flakeman2/kagent-coach:sha-251312c
+              image: ghcr.io/flakeman2/kagent-coach:sha-946b17a
               imagePullPolicy: IfNotPresent
               args: ["send-event", "morning"]
               envFrom:
