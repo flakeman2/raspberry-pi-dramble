@@ -19,6 +19,11 @@ spec:
     server: https://kubernetes.default.svc
     namespace: coach
   syncPolicy:
+    # The setup phase is over: this app now syncs itself, like the rest of
+    # the cluster. The merge is the apply.
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
     - CreateNamespace=false
 
