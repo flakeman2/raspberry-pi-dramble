@@ -17,6 +17,7 @@ Agent-side resources are in `kagent`; the coach workload and its data are in `co
 | `configmap-workspace-seed.yaml` | Verbatim `workspace/*.md`, mounted at `/seed`. |
 | `secret-coach-db.yaml` | The two mTLS PostgreSQL URLs. It contains no password or private key; `podCertificate` supplies the private key to each pod. It is a Secret only to preserve the app's `envFrom` interface, so no duplicate example file is needed. |
 | `deployment.yaml` | The one-replica MCP/webhook server, probes, resources, environment, ConfigMaps, and certificate projections. |
+| `deployment-telegram.yaml` | The one-replica Telegram bot (`coach telegram`): long-poll loop, outbound-only, answers only the chat id in the `coach-telegram` secret. The Poster's Telegram sink (in the serve Deployment) sends check-ins and activity reviews to the same chat. No Service, ports or probes by design. |
 | `service.yaml` | The `coach:8080` Service used by `RemoteMCPServer`. |
 | `cronjob-morning-checkin.yaml` | The 06:30 America/Denver check-in, with retries disabled to avoid duplicate posts. |
 
@@ -27,6 +28,7 @@ There is deliberately no `configmap-prompts.yaml`: `AgentTemplate` supports a Co
 - kagent **1.0.1**, its CRDs, and Agent Substrate must be installed.
 - A Substrate `WorkerPool` named `kagent-default` must exist in `kagent`, and `s3://ate-snapshots/kagent/` must be usable for snapshots. These are the 1.0.1 chart defaults; adjust `harness.yaml` if the installation overrides them. The chart does not create that WorkerPool unless `substrateWorkerPool.create=true`.
 - Secret `kagent-model` must exist in `kagent` with key `MODEL_API_KEY`. It is intentionally not managed here.
+- Secret `coach-telegram` must exist in `coach` with keys `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (the one chat the bot answers). It is the unsealed form of `cluster/secrets/sealed/coach-telegram.yaml`; on a normal rebuild `scripts/install-addons.sh` applies that SealedSecret, and `kagent agent`-style bootstrap is not needed — the bot token came from Telegram's BotFather, the chat id from `getUpdates`.
 - The PodCertificate and ServiceDNS certificate infrastructure must support the two requested signers, and the live ClusterTrustBundle labeled `podcert.ate.dev/canarying=live` must exist.
 - PostgreSQL must map the pod certificate to `coach_user`. Create database `coach` before starting the workload and grant `coach_user` enough access there for the app's schema migrations. (The app no longer connects to kagent's own database: `coach memory` reads the session transcript over the A2A gateway. A read grant on database `kagent`, if already issued, is unused by the app but handy for manual psql debugging.)
 - Image `ghcr.io/flakeman2/kagent-coach:sha-403b2e7` (built by the fork's CI, the seam in docs/kagent.md) speaks the A2A 1.0 wire protocol — `SendMessage`, `ROLE_USER`, flat parts, `TASK_STATE_*` — and reads the session transcript via `ListTasks`, all verified live against the 1.0.1 controller; docs/kagent.md tracks what remains open.
