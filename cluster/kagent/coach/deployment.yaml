@@ -42,7 +42,7 @@ spec:
               readOnly: true
       containers:
         - name: coach
-          image: ghcr.io/flakeman2/kagent-coach:sha-946b17a
+          image: ghcr.io/flakeman2/kagent-coach:sha-75d491a
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           envFrom:
@@ -59,7 +59,7 @@ spec:
             # the controller's gRPC API (kagent agent session create --agent
             # coach); its UUID is also the A2A contextId.
             - name: COACH_SESSION
-              value: 01a294f6-ca78-772a-816b-4b25849e0c06
+              value: 01a29be6-808e-7624-be31-39ea541b7854
             - name: ATHLETE_TZ
               value: America/Denver
           ports:
