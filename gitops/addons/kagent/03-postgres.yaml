@@ -19,6 +19,13 @@ spec:
     server: https://kubernetes.default.svc
     namespace: kagent
   syncPolicy:
+    # Automated like the rest of the cluster, but prune stays OFF: this path
+    # owns the postgres PVC - the kagent sessions, the coach's memory - and
+    # an accidental manifest removal must never delete the volume (same
+    # posture as the longhorn Application).
+    automated:
+      prune: false
+      selfHeal: true
     syncOptions:
     - CreateNamespace=false
 

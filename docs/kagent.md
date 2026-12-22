@@ -1,13 +1,17 @@
 # kagent 1.0 + Agent Substrate
 
-**Status (2026-12-15): prerequisites met; manifests staged, nothing deployed.**
-The cluster now runs k3s `v1.37.3+k3s1` (hopped 2026-12-15, see
+**Status (2026-12-21): installed, run-validated, and self-syncing.**
+The cluster runs k3s `v1.37.4+k3s1` (hopped from 1.37.3, see
 [upgrade.md](upgrade.md)) and Longhorn `1.13.1`, and
 `podcertificaterequests` / `clustertrustbundles` are live at
-`certificates.k8s.io/v1` — the floor this page was waiting on. The Applications
-in `gitops/addons/kagent/` are still deliberately unregistered; everything
-below remains render-validated rather than run-validated until the waves are
-synced by hand.
+`certificates.k8s.io/v1`. The waves were synced by hand through the install
+(2026-12-18 → 12-20), everything below is run-validated against the live
+cluster, and since the setup phase ended the Applications auto-sync like the
+rest of the cluster — **the merge is the apply**. Two keep prune off on
+purpose (see `gitops/addons/kagent/`): the CRD Applications, because pruning
+a CRD deletes every custom resource of that type, and `kagent-postgres`,
+because its path owns the PVC that is the coach's session memory — the same
+posture as the longhorn Application.
 
 This installs kagent `1.0.1` and Agent Substrate `1.0.0` with GitOps, and runs
 the [`kagent-coach`](https://github.com/adamgordonbell/kagent-coach) app on top,
@@ -91,7 +95,7 @@ no Coral provider.
 | `cluster/kagent/sql/` | Role/schema setup scripts; applied by `scripts/setup-kagent-database.sh`, not by Argo CD |
 | `cluster/kagent/values/` | Helm values, one file per chart release |
 | `cluster/kagent/coach/` | The coach: agent resources in `kagent`, workload in `coach` |
-| `gitops/addons/kagent/` | Eight Application manifests, sync waves -4 … 2 |
+| `gitops/addons/kagent/` | Eight Application manifests, sync waves -4 … 2 (auto-syncing; CRDs and postgres keep prune off) |
 | `gitops/projects/kagent.yaml` | A dedicated AppProject (see below) |
 | `scripts/setup-kagent-{identity,secrets,database}.sh` | The three imperative steps Helm cannot do |
 
@@ -204,10 +208,12 @@ kubectl api-resources --api-group=certificates.k8s.io
 
 3. **Register the Applications** *(executed 2026-12-18)*: the eight lines at
    the bottom of `gitops/kustomization.yaml` are uncommented and merged; the
-   root app creates the Applications, which sit inert until synced by hand —
-   they are all manual, deliberately.
+   root app creates the Applications.
 
-4. **Sync in wave order**, reading each diff first — every Application is manual:
+4. **Watch the waves converge** *(the Applications auto-sync since
+   2026-12-21; on a fresh rebuild expect out-of-order failures that retry
+   and converge — the imperative steps between the gates still gate real
+   readiness)*, reading each diff first:
 
    | Wave | Applications | Gate before continuing |
    |---|---|---|
