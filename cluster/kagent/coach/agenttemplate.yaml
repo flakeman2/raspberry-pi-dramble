@@ -69,11 +69,19 @@ spec:
           kind: RemoteMCPServer
           name: coach-tools
         tools:
+          # Training (type-aware since the pivot: strength gaps, cardio minutes)
           - get_training_state
           - get_recent_activities
           - log_activity
           - save_note
           - plan_week
+          # Nutrition (the pivot's new domain: estimates, stats, patterns)
+          - get_nutrition_state
+          - log_meal
+          - set_meal_estimate
+          - get_stats
+          - set_stats
+          # The coach's own workspace files
           - Read
           - Write
           - Edit
