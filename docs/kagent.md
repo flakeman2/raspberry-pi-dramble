@@ -102,7 +102,7 @@ no Coral provider.
 | `kagent` | kagent controller + UI, the shared PostgreSQL, and every Actor/worker |
 | `ate-system` | Substrate API server, router, IdP, `atelet` DaemonSet, RustFS |
 | `podcertificate-controller-system` | The controller signing all identities, and the CA pool Secrets |
-| `coach` | The coach service (MCP tools + webhook) and its morning CronJob |
+| `coach` | The coach service (MCP tools + webhook), its morning CronJob, and the Telegram bot Deployment — every sender writes into the one session |
 
 `ate.dev/api-access=true` on `kagent` is mandatory: Substrate's own
 NetworkPolicies only admit API clients from labelled namespaces. The `coach`
