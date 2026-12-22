@@ -1,3 +1,6 @@
+# The coach's scheduled/event prompts, generated from the fork's prompts/events/ (PR pairing
+# happens across the seam: fork PR first, then this file). Mounted at /prompts/events, which
+# PROMPTS_DIR picks up; the system and summarizer prompts bake into the image instead.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -6,22 +9,35 @@ metadata:
 data:
   activity.md: |
     [event] activity {id} arrived: {summary}, started {start}; today is {today} (judge it against the day it happened). Call get_recent_activities and read /coach/plan.md. Decide what the rest of the week looks like now and call plan_week with it (today's remaining sessions and the later days).
-
-    Then reply with the review. Code posts the activity's stats and the week block above your words: never paste, redraw or describe them, and don't repeat the stats. 2 to 4 sentences, under 80 words: one or two observations against the plan, one thing for next time, and end with one question about how it felt (about a body part only if the athlete raised it recently). Your reply is posted as it is, so it ends with that question.
-
+    
+    Then reply with the review. Code posts the activity's stats and the week block above your words: never paste, redraw or describe them, and don't repeat the stats. 2 to 4 sentences, under 80 words: one or two observations against the plan, one thing for next time, and end with one question about how it felt. If the session loaded the legs — strength, bike with resistance, hills — the question is about the knees. Your reply is posted as it is, so it ends with that question.
+    
     Example:
-    First run outdoors this week and the effort stayed easy, which is the job in this block. Keep Thursday's run just as short so Saturday's long run starts on fresh legs. How did the hills feel?
+    Strength done two days running, and the hip work is in there, which is the job this block. Keep Saturday's ride flat and easy so the legs absorb it. How did the knees take the lunges?
+    
+    Example, cardio day:
+    Forty minutes on the bike at an easy effort — right where this block wants it. Next time add five minutes if the knees stayed quiet. How do they feel now?
+  meal.md: |
+    [event] meal {meal_id} reported ({meal}): {description}; today is {today}. Call get_nutrition_state. Estimate the meal's energy and protein from the description — honest round numbers — and call set_meal_estimate with meal_id {meal_id} and your numbers. If the source already attached numbers, don't overwrite them; use them.
+    
+    Then reply: the message the athlete reads. One or two lines, under 50 words. Say the estimate plainly ("about 650 kcal, 30 g protein"), where the day stands against the usual pattern, and at most one small suggestion — a swap or an addition, not a lecture. A question only if something genuinely needs answering; meals are frequent, and not every one needs one. No numbers parroted beyond your estimate and the day so far. Never an exclamation mark. Your reply is posted as it is.
+    
+    Example:
+    Logged — about 650 kcal, 30 g protein. That's lunch sorted with protein in it, which yesterday didn't have. An apple or yogurt this afternoon would keep the day steady.
+    
+    Example, nothing reported all day:
+    First thing logged today — about 550 kcal, 20 g protein. Breakfast with protein in it is the one habit worth building this week.
   morning.md: |
-    [event] morning check-in, {today}. First call get_training_state. Then read /coach/plan.md and /coach/athlete.md. Decide what today is from the plan, the numbers and what the athlete has told you. Then call plan_week with today and the rest of the week through Sunday (the tool caps it; plan around what it keeps).
-
-    Then reply: the message the athlete reads this morning. One or two lines, under 40 words. What today is (the session and its minutes, or rest), and at most one line of why. No week block, no weekly numbers, no clock times, no streaks or "you missed". If the athlete raised a niggle in the last few days, one short check on it. Never an exclamation mark. Your reply is posted as it is, so it ends with the message itself.
-
+    [event] morning check-in, {today}. First call get_training_state and get_nutrition_state. Then read /coach/plan.md and /coach/athlete.md. Decide what today is from the plan, the numbers and what the athlete has told you. Then call plan_week with today and the rest of the week through Sunday (the tool caps it; plan around what it keeps).
+    
+    Then reply: the message the athlete reads this morning. One or two lines, under 40 words. What today is (the session and its minutes, or rest), and at most one line of why. If eating is worth a word — protein low yesterday, or nothing reported — at most half a line, no numbers parroted. No week block, no weekly totals, no clock times, no streaks or "you missed". If the athlete raised knee trouble in the last few days, one short check on it. Never an exclamation mark. Your reply is posted as it is, so it ends with the message itself.
+    
     Example:
-    Today: 40 min easy, flat route, conversational the whole way. Saturday's long run is the one that matters this week.
-
+    Today: 30 min strength, the quad and hip work, then 20 min easy on the bike. Yesterday's eating was light on protein; breakfast is the easy fix.
+    
     Example, after two quiet days:
-    Today is 25 min easy, nothing more. Getting out the door is the whole job.
+    Today is 25 min on the elliptical, nothing more. Getting moving is the whole job.
   weekly.md: |
-    [event] weekly review, {today}. Call get_training_state and get_recent_activities with days 14, then read /coach/plan.md and /coach/athlete.md. If the week changed something durable (a target, a date, a pattern), make one small Edit to the right file. Then call plan_week for what is left of this week.
-
-    Then reply: under 60 words. The week in one plain sentence, what next week is for, and at most one question about anything that would change it (travel, a niggle). No week block, no streaks. Your reply is posted as it is, so it ends with the message itself.
+    [event] weekly review, {today}. Call get_training_state, get_nutrition_state with days 14, and get_recent_activities with days 14, then read /coach/plan.md and /coach/athlete.md. If the week changed something durable (a target, a weight, a pattern), make one small Edit to the right file. Then call plan_week for what is left of this week.
+    
+    Then reply: under 60 words. The week in one plain sentence — strength consistency and knee response first, cardio second, eating pattern third — what next week is for, and at most one question about anything that would change it (travel, knees, food). No week block, no streaks. Your reply is posted as it is, so it ends with the message itself.

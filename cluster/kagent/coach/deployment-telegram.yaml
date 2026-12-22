@@ -60,7 +60,7 @@ spec:
               readOnly: true
       containers:
         - name: telegram
-          image: ghcr.io/flakeman2/kagent-coach:sha-251312c
+          image: ghcr.io/flakeman2/kagent-coach:sha-946b17a
           imagePullPolicy: IfNotPresent
           args: ["telegram"]
           envFrom:
