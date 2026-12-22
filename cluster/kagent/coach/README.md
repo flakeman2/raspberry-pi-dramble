@@ -19,7 +19,7 @@ Agent-side resources are in `kagent`; the coach workload and its data are in `co
 | `deployment.yaml` | The one-replica MCP/webhook server, probes, resources, environment, ConfigMaps, and certificate projections. |
 | `deployment-telegram.yaml` | The one-replica Telegram bot (`coach telegram`): long-poll loop, outbound-only, answers only the chat id in the `coach-telegram` secret. The Poster's Telegram sink (in the serve Deployment) sends check-ins and activity reviews to the same chat. No Service, ports or probes by design. |
 | `service.yaml` | The `coach:8080` Service used by `RemoteMCPServer`. |
-| `cronjob-morning-checkin.yaml` | The 06:30 America/Denver check-in, with retries disabled to avoid duplicate posts. |
+| `cronjob-morning-checkin.yaml` | The 06:00 America/Denver check-in, with retries disabled to avoid duplicate posts. |
 
 There is deliberately no `configmap-prompts.yaml`: `AgentTemplate` supports a ConfigMap-backed system prompt, but `Harness` has no ConfigMap-backed summarizer prompt field. Both prompts are inline block scalars so each has exactly one readable, verbatim copy.
 
