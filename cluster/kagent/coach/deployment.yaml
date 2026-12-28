@@ -92,7 +92,7 @@ spec:
               memory: 32Mi
       containers:
         - name: coach
-          image: ghcr.io/flakeman2/kagent-coach:sha-1918147
+          image: ghcr.io/flakeman2/kagent-coach:sha-4de76b8
           imagePullPolicy: IfNotPresent
           args: ["serve"]
           envFrom:
