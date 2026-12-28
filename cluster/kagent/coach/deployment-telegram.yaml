@@ -58,9 +58,52 @@ spec:
             - name: postgres-cluster-trust
               mountPath: /run/servicedns.podcert.ate.dev
               readOnly: true
+        # A restartable sidecar, not a one-shot init: PodCertificates rotate
+        # daily and the kubelet refreshes the projection, but the 0600 copies
+        # at /etc/coach-tls are a snapshot from tls-copy above. Found live
+        # 2026-12-28: after the first 24 hours the copy expired and every DB
+        # connection from a long-lived pod failed (ssl/tls alert certificate
+        # expired). The morning check-ins kept delivering only because their
+        # pods are fresh each run - the coach was flying blind inside them
+        # for days. The coach opens a new connection per operation, so
+        # refreshing the file is enough; unlike the postgres server there is
+        # no process holding the cert to reload.
+        - name: tls-reloader
+          restartPolicy: Always
+          image: docker.io/library/busybox:1.37
+          command: [/bin/sh, -c]
+          args:
+            - |
+              set -eu
+              while true; do
+                if ! cmp -s /run/postgres.podcert.ate.dev/coach_user.pem /etc/coach-tls/coach_user.pem; then
+                  install -o 65532 -g 65532 -m 0600 /run/postgres.podcert.ate.dev/coach_user.pem /etc/coach-tls/coach_user.pem
+                  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') refreshed the client certificate"
+                fi
+                if ! cmp -s /run/servicedns.podcert.ate.dev/trust-bundle.pem /etc/coach-tls/trust-bundle.pem; then
+                  install -o 65532 -g 65532 -m 0644 /run/servicedns.podcert.ate.dev/trust-bundle.pem /etc/coach-tls/trust-bundle.pem
+                  echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') refreshed the trust bundle"
+                fi
+                sleep 60
+              done
+          volumeMounts:
+            - name: coach-tls
+              mountPath: /etc/coach-tls
+            - name: postgres-client-certificate
+              mountPath: /run/postgres.podcert.ate.dev
+              readOnly: true
+            - name: postgres-cluster-trust
+              mountPath: /run/servicedns.podcert.ate.dev
+              readOnly: true
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
       containers:
         - name: telegram
-          image: ghcr.io/flakeman2/kagent-coach:sha-75d491a
+          image: ghcr.io/flakeman2/kagent-coach:sha-236f82e
           imagePullPolicy: IfNotPresent
           args: ["telegram"]
           envFrom:
