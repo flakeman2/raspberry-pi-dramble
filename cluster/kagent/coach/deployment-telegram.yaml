@@ -103,7 +103,7 @@ spec:
               memory: 32Mi
       containers:
         - name: telegram
-          image: ghcr.io/flakeman2/kagent-coach:sha-236f82e
+          image: ghcr.io/flakeman2/kagent-coach:sha-1918147
           imagePullPolicy: IfNotPresent
           args: ["telegram"]
           envFrom:
