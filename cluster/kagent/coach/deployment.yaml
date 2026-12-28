@@ -57,6 +57,12 @@ spec:
           args:
             - |
               set -eu
+              # trap + wait: a plain `sleep 60` leaves busybox holding the pod
+              # through the whole termination grace on every rollout (found live
+              # 2026-12-28: both replaced pods lingered the full 330s on this).
+              # The trap makes the loop exit on SIGTERM; `wait` is interruptible
+              # where the foreground sleep is not.
+              trap 'exit 0' TERM INT
               while true; do
                 if ! cmp -s /run/postgres.podcert.ate.dev/coach_user.pem /etc/coach-tls/coach_user.pem; then
                   install -o 65532 -g 65532 -m 0600 /run/postgres.podcert.ate.dev/coach_user.pem /etc/coach-tls/coach_user.pem
@@ -66,7 +72,8 @@ spec:
                   install -o 65532 -g 65532 -m 0644 /run/servicedns.podcert.ate.dev/trust-bundle.pem /etc/coach-tls/trust-bundle.pem
                   echo "$(date -u '+%Y-%m-%dT%H:%M:%SZ') refreshed the trust bundle"
                 fi
-                sleep 60
+                sleep 60 &
+                wait $!
               done
           volumeMounts:
             - name: coach-tls
