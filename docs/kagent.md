@@ -361,6 +361,17 @@ Still open:
 
 Platform lessons found live (kept as rules):
 
+- **A one-shot TLS copy expires — the reloader is not optional.** Found live 2026-12-28: the
+  coach's `tls-copy` init container installs 0600 copies of the PodCertificate-projected
+  client identity once at pod start, but PodCertificates rotate **daily** and the kubelet
+  refreshes only the projection — the copy is a snapshot. After the first 24 hours every DB
+  connection from a long-lived coach pod failed (`ssl/tls alert certificate expired`), for
+  five days. The morning check-ins kept delivering because their CronJob pods are fresh each
+  run — the coach was coaching blind inside them, and anything logged interactively or by
+  webhook was lost. Both long-lived coach Deployments now carry a `tls-reloader` sidecar
+  (the postgres server already had one; the rule is: any pod that outlives the certificate
+  lifetime needs one). Short-lived pods (the CronJob's) do not.
+
 - **ARMv8.0 versus AL2023-based images** — found live, not predicted, on
   2026-12-18: the `rustfs-bucket-init` Job originally used
   `amazon/aws-cli:2.38.5`, and its Amazon-Linux-2023 glibc requires ARMv8.2

@@ -16,7 +16,7 @@ Agent-side resources are in `kagent`; the coach workload and its data are in `co
 | `configmap-events.yaml` | Verbatim `prompts/events/*.md`, mounted at `/prompts/events`. |
 | `configmap-workspace-seed.yaml` | Verbatim `workspace/*.md`, mounted at `/seed`. |
 | `secret-coach-db.yaml` | The two mTLS PostgreSQL URLs. It contains no password or private key; `podCertificate` supplies the private key to each pod. It is a Secret only to preserve the app's `envFrom` interface, so no duplicate example file is needed. |
-| `deployment.yaml` | The one-replica MCP/webhook server, probes, resources, environment, ConfigMaps, and certificate projections. |
+| `deployment.yaml` | The one-replica MCP/webhook server, probes, resources, environment, ConfigMaps, and certificate projections. The `tls-reloader` restartable sidecar keeps the 0600 TLS copies fresh as the PodCertificate rotates (found live 2026-12-28: without it, every long-lived pod's DB connections die 24 hours in). |
 | `deployment-telegram.yaml` | The one-replica Telegram bot (`coach telegram`): long-poll loop, outbound-only, answers only the chat id in the `coach-telegram` secret. The Poster's Telegram sink (in the serve Deployment) sends check-ins and activity reviews to the same chat. No Service, ports or probes by design. |
 | `service.yaml` | The `coach:8080` Service used by `RemoteMCPServer`. |
 | `cronjob-morning-checkin.yaml` | The 06:00 America/Denver check-in, with retries disabled to avoid duplicate posts. |
