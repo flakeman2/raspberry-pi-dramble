@@ -522,7 +522,8 @@ kubectl -n longhorn-system get volumes.longhorn.io             # all healthy
 ```
 
 - Snapshot the datastore first: `sudo ~/stage-k3s-snapshot.sh` on
-  `dflake-nettop`, then let `backup-nettop.sh` ship it off the box. The server
+  `dflake-nettop` (or wait for `dramble-stage-k3s.timer`, 02:55), then let
+  `backup-nettop.sh`/`backup-nettop.timer` ship it off the box. The server
   restart is the only rollback-relevant moment in the whole hop.
 - Do not start while kube5's `md127` RAID recovery is running
   ([kube5-nas.md](kube5-nas.md)): the rebuild already saturates that node.

@@ -388,6 +388,29 @@ Verified the same evening:
 Re-confirmed 2026-12-14: reference-only still 0, the same dry run still
 reports nothing left to transfer, and the nettop home still matches.
 
+### 2026-12-28 dflake-ryzen backup
+
+`dflake-ryzen` (`192.168.0.58`, `dflake` uid 1000) is backed up into the same
+`/srv/nas/Ubuntu/` tree (merge, no `--delete`, so NAS-only history stays).
+Before the first run, kube5 got a local `dflake` account mapped to uid/gid
+1000 (`gpio`, nologin password, no sudo role) so the existing 1.37M NAS files
+resolve as `dflake:gpio` without a mass `chown`, and `/srv/nas/Ubuntu` was set
+to `0750` so `pi` (member of `gpio`) can read it. `longhorn-backups` remains
+`root:root` with its `no_root_squash` bind export.
+
+Verification before the merge: 375,737 same-size/same-mtime oracle files
+(42.9 GB) checksum-compared with 0 content mismatches, plus 437
+special-character filenames SHA-256 matched. Initial rsync (2026-12-28)
+transferred 89.0 GB / 932,987 regular files, created 1,424,515 entries, 0
+deletions; the post-run dry run reported only 100 live-churn files.
+
+Recurring job: `/home/dflake/backup-ryzen.sh` via `backup-ryzen.timer` at 04:00
+and 16:00 local (`RandomizedDelaySec=15m`, `Persistent=true`). The source is not
+always on, so an unreachable `dflake-ryzen` is a clean skip (exit 0, logged to
+`/home/dflake/logs/backup-ryzen.log` and `backup-ryzen.state`); a mid-transfer
+connection loss (`rc=255`) defers with `--partial` preserved. Hard local faults
+(md127 not clean `5/5` or `/srv/nas` not mounted rw) abort loudly.
+
 ### Persistence
 
 The array was inactive in the old hardware because nothing assembled it at boot.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly ~/.kube sync from omarchy
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+Unit=sync-kube-from-omarchy.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Ship nettop k3s snapshot and pull workstation secrets
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=dflake
+Group=dflake
+ExecStart=/home/dflake/backup-nettop.sh
+StandardOutput=append:/home/dflake/backup-nettop.log
+StandardError=append:/home/dflake/backup-nettop.log

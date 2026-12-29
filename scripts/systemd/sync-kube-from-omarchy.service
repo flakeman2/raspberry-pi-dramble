@@ -1,0 +1,12 @@
+[Unit]
+Description=Sync ~/.kube from omarchy workstation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=dflake
+Group=dflake
+ExecStart=/home/dflake/sync-kube-from-omarchy.sh
+StandardOutput=append:/home/dflake/omarchy_rsync.log
+StandardError=append:/home/dflake/omarchy_rsync.log

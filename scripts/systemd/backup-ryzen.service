@@ -1,0 +1,13 @@
+[Unit]
+Description=Incremental backup of dflake-ryzen home to kube5 NAS (/srv/nas/Ubuntu)
+After=local-fs.target remote-fs.target
+ConditionPathIsMountPoint=/srv/nas
+
+[Service]
+Type=oneshot
+User=dflake
+Group=gpio
+WorkingDirectory=/home/dflake
+ExecStart=/home/dflake/backup-ryzen.sh
+Nice=10
+IOSchedulingClass=idle

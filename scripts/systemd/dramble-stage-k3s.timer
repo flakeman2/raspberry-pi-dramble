@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly k3s snapshot staging (before backup-nettop pull)
+
+[Timer]
+OnCalendar=*-*-* 02:55:00
+Persistent=true
+Unit=dramble-stage-k3s.service
+
+[Install]
+WantedBy=timers.target

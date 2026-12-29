@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root on dflake-nettop from root's crontab.
+# Run as root on dflake-nettop from the dramble-stage-k3s systemd timer.
 #
 # Stages a consistent k3s recovery set into a dflake-owned directory so that
 # scripts/backup-nettop.sh can ship it to the workstation with *no sudo at all*.
@@ -9,8 +9,8 @@
 #   sudo ./scripts/stage-k3s-snapshot.sh --dry-run
 #   sudo ./scripts/stage-k3s-snapshot.sh
 #
-# root's crontab, daily 02:55 — five minutes before dflake's transfer:
-#   55 2 * * * /home/dflake/github.com/raspberry-pi-dramble/scripts/stage-k3s-snapshot.sh >> /var/log/dramble-stage-k3s.log 2>&1
+# Installed as: /etc/systemd/system/dramble-stage-k3s.{service,timer}
+# (see scripts/systemd/), daily 02:55 — five minutes before backup-nettop.timer.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

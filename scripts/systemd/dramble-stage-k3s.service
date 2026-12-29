@@ -1,0 +1,11 @@
+[Unit]
+Description=Stage consistent k3s recovery snapshot for workstation pull
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/home/dflake/stage-k3s-snapshot.sh
+StandardOutput=append:/var/log/dramble-stage-k3s.log
+StandardError=append:/var/log/dramble-stage-k3s.log
