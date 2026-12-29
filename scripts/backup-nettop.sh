@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bidirectional backup between dflake-nettop (this host) and the workstation.
-# Runs as dflake from dflake's crontab — no sudo is needed or used.
+# Runs as dflake from the backup-nettop systemd timer — no sudo is needed or used.
 #
 #   ./scripts/backup-nettop.sh --preflight   # check tools, SSH, staged tree; no changes
 #   ./scripts/backup-nettop.sh --dry-run     # print the plan, change nothing
@@ -8,7 +8,7 @@
 #
 # Leg 1 (nettop -> workstation): ships the root-staged k3s recovery set
 #   (scripts/stage-k3s-snapshot.sh) as a dated tar.gz, then clears the READY
-#   marker. A tree without READY is skipped — that means root's cron has not
+#   marker. A tree without READY is skipped — that means root's timer has not
 #   produced a new set, or this script already shipped it.
 # Leg 2 (workstation -> nettop): the four small .kube secret artifacts.
 #
@@ -21,9 +21,9 @@
 # suspend or restart sshd mid-run); leg 2 uses one SSH call for the manifest and
 # one scp for all files, instead of several connections per file.
 #
-# Two crontabs, five minutes apart:
-#   root:    55 2 * * * /home/dflake/github.com/raspberry-pi-dramble/scripts/stage-k3s-snapshot.sh >> /var/log/dramble-stage-k3s.log 2>&1
-#   dflake:   0 3 * * * /home/dflake/github.com/raspberry-pi-dramble/scripts/backup-nettop.sh >> /home/dflake/backup-nettop.log 2>&1
+# Two systemd timers on nettop, five minutes apart (see scripts/systemd/):
+#   dramble-stage-k3s.timer (root, 02:55) -> /home/dflake/stage-k3s-snapshot.sh
+#   backup-nettop.timer     (dflake, 03:00) -> /home/dflake/backup-nettop.sh
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -123,10 +123,10 @@ preflight() {
     if [ -f "$STAGING_DIR/READY" ]; then
       log "OK  READY marker present — leg 1 has a new set to ship"
     else
-      log "INFO no READY marker — leg 1 will skip (root cron has not staged a new set)"
+      log "INFO no READY marker — leg 1 will skip (root timer has not staged a new set)"
     fi
   else
-    log "INFO staging tree absent — root cron has not run yet; leg 1 will skip"
+    log "INFO staging tree absent — root timer has not run yet; leg 1 will skip"
   fi
 
   if ssh_retry true 2>/dev/null; then
@@ -136,7 +136,7 @@ preflight() {
   fi
 
   if [ "$ok" -ne 0 ]; then
-    fail "preflight failed — fix the above before scheduling cron"
+    fail "preflight failed — fix the above before enabling the timer"
   fi
   log "preflight OK"
 }
@@ -278,7 +278,7 @@ case "$MODE" in
     ;;
   --dry-run)
     log "DRY RUN — no changes."
-    log "  root staging -> ${STAGING_DIR}/ (separate root cron, 02:55)"
+    log "  root staging -> ${STAGING_DIR}/ (dramble-stage-k3s.timer, root, 02:55)"
     log "  k3s -> ${WORKSTATION_TARGET}:${WORKSTATION_BACKUP_DIR}/k3s-<date>.tar.gz"
     log "        contains: state.db (consistent snapshot), node-token, k3s.yaml,"
     log "        optional token/config.yaml, tls/, manifests/, SHA256SUMS"

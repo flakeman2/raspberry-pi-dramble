@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly nettop backup to workstation (after k3s snapshot staging)
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+Unit=backup-nettop.service
+
+[Install]
+WantedBy=timers.target
