@@ -110,7 +110,7 @@ spec:
               memory: 32Mi
       containers:
         - name: telegram
-          image: ghcr.io/flakeman2/kagent-coach:sha-4de76b8
+          image: ghcr.io/flakeman2/kagent-coach:sha-7aef05d
           imagePullPolicy: IfNotPresent
           args: ["telegram"]
           envFrom:
@@ -122,7 +122,7 @@ spec:
             - name: COACH_A2A_URL
               value: http://kagent-controller.kagent:8083/agents/kagent/coach
             - name: COACH_SESSION
-              value: 01a29be6-808e-7624-be31-39ea541b7854
+              value: 01a2c299-170f-7ef1-91a8-2390ae6223eb
             - name: ATHLETE_TZ
               value: America/Denver
           resources:
