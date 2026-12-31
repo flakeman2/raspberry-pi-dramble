@@ -47,6 +47,11 @@ spec:
               envFrom:
                 - secretRef:
                     name: coach-db
+                # The Poster also sends the morning reply to Telegram (same sink as the bot);
+                # without these, telegram_enabled is false and the reply only prints to stdout.
+                - secretRef:
+                    name: coach-telegram
+                    optional: true
               env:
                 # kagent 1.0 replaces the 0.x /api/a2a/ prefix with /agents/; the
                 # image (sha-0b2e2f6+) also speaks the 1.0 wire names (SendMessage,
