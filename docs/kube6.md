@@ -261,17 +261,33 @@ avoiding any cross-interpreter driver bridge.
 - **Input (blocked on hardware):** the user's 3.5 mm analog mic appears broken —
   its USB connector is power-only, and it never enumerates as an audio capture
   device. Pi 4's 3.5 mm jack is output-only, so `arecord -l` is empty.
-  **Suggested replacement:** [SunFounder USB 2.0 Mini Microphone for Raspberry
-  Pi](https://www.amazon.com/dp/B01KLRBHGM) (ASIN `B01KLRBHGM`, ~$7.99, 4.1★,
-  22 × 19 × 7 mm, USB-A, driver-free, explicitly supported on Pi 4 / Ubuntu).
-  It is the same small plug-and-play mic Sold by Adafruit as the
-  [Mini USB Mic](https://www.amazon.com/dp/B071YMZQP1) (`B071YMZQP1`). Reviews
-  note low input level, so plan to raise capture gain with `alsamixer` (or an
-  `arecord` `-V` gain) after verifying `arecord -l` / `lsusb`. With a working
-  USB capture device, use `openWakeWord` for a wake phrase and `faster-whisper`
-  (`base.en`/`small.en`, int8) for STT — the same stack `hey-jarvis` already
-  uses on this desktop, and the modern replacement for archived DeepSpeech.
-  `requirements-speech.txt` pins them for when a capture device is present.
+  **Suggested replacement (chosen 2026-12-31):** [DUNGZDUZ Mini USB
+  Microphone](https://www.amazon.com/dp/B0CNVZ27YH) (ASIN `B0CNVZ27YH`, ~$9.99,
+  4.4★ with 1.1K ratings, flash-drive sized: 48 × 18 × 8 mm, USB-A,
+  driver-free, Amazon's Choice, #10 in Computer Microphones). Its 6×10 mm
+  high-sensitivity condenser capsule runs through a multi-level gain amplifier
+  and ADC, with claimed clear pickup at ~3 m / 10 ft — exactly the follow-me
+  distance budget, and it fixes the main weakness of the cheaper SunFounder /
+  Adafruit mini-mic class (reviews of those consistently report very quiet
+  input). It is listed for Linux and Raspberry Pi, and buyer reports confirm
+  it working on a Pi 4 with Ubuntu (mic on USB, speaker on the 3.5 mm jack —
+  the same split kube6 uses) and even mounted inside a Pi enclosure ~6 ft from
+  the speaker. Budget alternative: [SunFounder USB 2.0 Mini
+  Microphone](https://www.amazon.com/dp/B01KLRBHGM) (ASIN `B01KLRBHGM`, ~$7.99,
+  4.1★, 22 × 19 × 7 mm) — the same hardware as Adafruit's [Mini USB
+  Mic](https://www.amazon.com/dp/B071YMZQP1), with the low-gain caveat.
+  **Robot-specific cautions for either mic:** cheap USB-audio capture on a Pi
+  can pick up a ~1 kHz whine that grows with peripherals sharing the USB bus
+  (kube6 already runs the Coral TPU and the SATA SSD on it), so keep `alsamixer`
+  capture gain moderate and add software high-pass/VAD; mount the mic away from
+  the motors and pan/tilt servo, since an omnidirectional high-sensitivity
+  capsule will happily hear chassis noise. Verify with `lsusb`, `arecord -l`,
+  and a short `arecord` test clip before tuning `openWakeWord` thresholds.
+  With a working USB capture device, use `openWakeWord` for a wake phrase and
+  `faster-whisper` (`base.en`/`small.en`, int8) for STT — the same stack
+  `hey-jarvis` already uses on this desktop, and the modern replacement for
+  archived DeepSpeech. `requirements-speech.txt` pins them for when a capture
+  device is present.
 - Python packages live in `/home/pi/robot-venv` (`uv`, Python 3.11.18) for the
   robot/TPU code and system apt packages for camera/GPIO/ALSA; do not rely on
   `Code/setup.py`'s `sudo pip3`.
@@ -379,9 +395,9 @@ for ALSA playback.
 ## Pending
 
 - **USB audio capture hardware:** the analog 3.5 mm mic is broken (power-only
-  USB connector, never enumerates; `arecord -l` empty). Order the suggested
-  [SunFounder USB 2.0 Mini Microphone](https://www.amazon.com/dp/B01KLRBHGM)
-  (~$8, ASIN `B01KLRBHGM`), then install `requirements-speech.txt` once it
+  USB connector, never enumerates; `arecord -l` empty). Order the chosen
+  [DUNGZDUZ Mini USB Microphone](https://www.amazon.com/dp/B0CNVZ27YH)
+  (~$10, ASIN `B0CNVZ27YH`), then install `requirements-speech.txt` once it
   enumerates and wire `openWakeWord` + `faster-whisper` → intent →
   `r2d2_say.py`. This is step 1 of the 2026-01-01 plan above.
 - **Physical chassis check (in progress):** the motors were enabled on the
