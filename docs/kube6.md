@@ -144,7 +144,7 @@ The 2022 video used this project's earlier `flakeman2` repos:
 | [`PyTalk-R2D2`](https://github.com/flakeman2/PyTalk-R2D2) | 2021-01-21 | Fork of `hug33k/PyTalk-R2D2`: `r2d2.py` + 31 phoneme WAVs (`a`–`z` plus `c1`, `g1`, `o1`, `s1`, `u1`), 22.05 kHz 16-bit mono. Concatenates clips for an input string, plays via `pyaudio`, writes `out.wav`. The R2-D2 voice for this project. |
 | [`DeepSpeech`](https://github.com/flakeman2/DeepSpeech) | 2021-01-16 | Mozilla DeepSpeech fork — the offline STT in the video. Upstream is archived (0.9.3, TensorFlow 1.x / Python 3.6–3.8), so it **cannot** be installed on Ubuntu 26.04 / Python 3.14. Replace with `faster-whisper` (already used in `hey-jarvis`) while keeping the PyTalk-R2D2 output voice. |
 | [`DeepPiCar`](https://github.com/flakeman2/DeepPiCar) | 2021-01-13 | SunFounder PiCar-V + TensorFlow + Coral EdgeTPU: `driver/code/{objects_on_road_processor,traffic_objects,deep_pi_car,end_to_end_lane_follower}.py` and `driver/data`. Reference for the earlier Edge TPU detection/drive pipeline, though the car hardware differs. |
-| [`Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi`](https://github.com/flakeman2/Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi) | 2020-12-28 | 4 commits on 2021 base: headless CLI plus `input_navigation.py` (evdev). Compared with upstream below. |
+| [`Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi`](https://github.com/flakeman2/Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi) | 2020-12-28 | 4 commits on 2021 base: headless CLI plus `input_navigation.py` (evdev). Superseded by upstream and **archived 2026-12-31**; kept read-only for the 2022 video's history. |
 
 ## Freenove 4WD Smart Car repository
 
@@ -181,6 +181,12 @@ or cherry-pick the 2021 fork.**
    calls `sudo pip3` (blocked by PEP 668). Dependencies were installed via apt
    and a Python 3.11 `uv` venv; see the complete audited list in
    [`kube6-r2d2/docs/system-packages.md`](https://github.com/flakeman2/kube6-r2d2/blob/main/docs/system-packages.md).
+5. The 2021 `flakeman2/Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi` fork was
+   **archived on 2026-12-31**: its headless CLI is upstream-native, and its
+   only remaining unique file (`input_navigation.py`) imports deleted module
+   names. `kube6-r2d2` is now the project's code home; keep the fork read-only
+   for the 2022 video's history and port `input_navigation.py` there only if
+   keyboard/controller control is ever wanted.
 
 ## Follow-me robot architecture
 
@@ -324,8 +330,9 @@ and Agent actors run in gVisor sandboxes.
   forward-direction check before enabling sustained driving.
 - **Power:** if USB resets appear under Coral + SSD + mic load, add a powered
   USB 3 hub.
-- **Push motor patch upstream/fork:** local `2ad3cc1` in kube6's clone is not
-  yet pushed to `flakeman2/Freenove_4WD_Smart_Car_Kit_for_Raspberry_Pi`.
+- **Motor patch stays local:** `2ad3cc1` lives only in kube6's clone of
+  upstream (saved at `/home/pi/motor-direction.patch`); it is deliberately not
+  pushed to upstream or to the archived `flakeman2` fork.
 - **Optional hardening:** mask `ModemManager` (no WWAN hardware, as done on the
   cluster nodes), and consider a small RTC or NTP-gated startup for services
   needing an accurate clock right after boot.
