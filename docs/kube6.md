@@ -14,7 +14,9 @@ sensor, RGB LED, buzzer, CSI camera), reproducing and extending
 (2022, Devin Flake): spoken speech in, R2-D2 droidspeak out via
 `PyTalk-R2D2`, plus Coral Edge TPU image recognition for person detection and
 following. Optionally use the cluster's kagent as a high-level language/agent
-layer; see [kagent evaluation](#kagent-evaluation).
+layer — including a planned switchable **Jarvis voice** for intelligently
+answering questions or directions, in the spirit of `hey-jarvis`; see
+[kagent evaluation](#kagent-evaluation).
 
 Status on 2026-12-30: boots cleanly from a 250 GB SATA SSD over a StarTech USB
 3.0 cable, with zero storage errors across a 2 GB O_DIRECT soak and two reboots.
@@ -122,12 +124,13 @@ still fail on the second boot.
 
 ## Network and clock
 
-`wlan0` uses a static `192.168.0.66/24` with default route `192.168.0.1`,
-configured by cloud-init in `/etc/netplan/50-cloud-init.yaml` (regenerated each
-boot from the `nocloud` seed). Signal is −45 dBm (quality 65/70), `systemd-networkd`
-drives the link, `wpa_supplicant` is active. The router does not have a known
-DHCP reservation for `.66` — confirm it is outside the DHCP pool so the address
-cannot be handed to another client.
+The router assigns `kube6` the static LAN address `192.168.0.66` (confirmed
+2026-12-31). `wlan0` has the matching `192.168.0.66/24` with default route
+`192.168.0.1`, configured by cloud-init in `/etc/netplan/50-cloud-init.yaml`
+(regenerated each boot from the `nocloud` seed). Signal is −45 dBm (quality
+65/70), `systemd-networkd` drives the link, `wpa_supplicant` is active. Keeping
+the router's static mapping and the host's static netplan address aligned ensures
+`.66` is never handed to another client.
 
 The board has no RTC. On boot the clock restores a stale timestamp (the image's
 2026-09-16 stamp) and NTP corrects it over Wi-Fi within roughly 3–5 minutes
@@ -255,14 +258,20 @@ avoiding any cross-interpreter driver bridge.
   `PaErrorCode -9999` on headless Ubuntu without PulseAudio, so it is optional
   (`--backend sounddevice`). `follow.py` already chirps on person acquire/lost
   events; mapping recognized text to R2-D2 speech is the next step.
-- **Input (blocked on hardware):** the user's 3.5 mm analog mic has a
-  USB-for-power-only connector and does not enumerate; Pi 4's 3.5 mm jack is
-  output-only. `arecord -l` lists no capture hardware. Add a USB sound card with
-  mic input or a native USB mic, then use `openWakeWord` for a wake phrase and
-  `faster-whisper` (`base.en`/`small.en`, int8) for STT — the same stack
-  `hey-jarvis` already uses on this desktop, and the modern replacement for
-  archived DeepSpeech. `requirements-speech.txt` pins them for when a capture
-  device is present.
+- **Input (blocked on hardware):** the user's 3.5 mm analog mic appears broken —
+  its USB connector is power-only, and it never enumerates as an audio capture
+  device. Pi 4's 3.5 mm jack is output-only, so `arecord -l` is empty.
+  **Suggested replacement:** [SunFounder USB 2.0 Mini Microphone for Raspberry
+  Pi](https://www.amazon.com/dp/B01KLRBHGM) (ASIN `B01KLRBHGM`, ~$7.99, 4.1★,
+  22 × 19 × 7 mm, USB-A, driver-free, explicitly supported on Pi 4 / Ubuntu).
+  It is the same small plug-and-play mic Sold by Adafruit as the
+  [Mini USB Mic](https://www.amazon.com/dp/B071YMZQP1) (`B071YMZQP1`). Reviews
+  note low input level, so plan to raise capture gain with `alsamixer` (or an
+  `arecord` `-V` gain) after verifying `arecord -l` / `lsusb`. With a working
+  USB capture device, use `openWakeWord` for a wake phrase and `faster-whisper`
+  (`base.en`/`small.en`, int8) for STT — the same stack `hey-jarvis` already
+  uses on this desktop, and the modern replacement for archived DeepSpeech.
+  `requirements-speech.txt` pins them for when a capture device is present.
 - Python packages live in `/home/pi/robot-venv` (`uv`, Python 3.11.18) for the
   robot/TPU code and system apt packages for camera/GPIO/ALSA; do not rely on
   `Code/setup.py`'s `sudo pip3`.
@@ -308,26 +317,87 @@ and Agent actors run in gVisor sandboxes.
   and must keep working when the cluster or WAN is down. The robot's local
   controller should work fully standalone, with kagent as an optional upgrade.
 
+### Planned: R2-D2 ↔ Jarvis voice switch (design only, saved for 2026-01-01)
+
+**Idea:** keep R2-D2 as the default personality (the 2022 video), but add a
+switchable **Jarvis persona** for intelligent spoken answers and directions,
+in the spirit of [`hey-jarvis`](https://github.com/flakeman2/hey-jarvis) but
+driving the robot through kagent. Switch via `--voice r2d2|jarvis`, a local
+voice command ("switch to Jarvis" / "switch back to R2-D2"), or an MCP
+`set_voice` call. Neither mode requires cloud STT or cloud TTS.
+
+| Layer | R2-D2 mode (default) | Jarvis mode (planned) |
+|---|---|---|
+| Wake / STT | shared local pipeline: USB mic → `openWakeWord` ("hey r2d2" / "hey jarvis") → VAD → `faster-whisper` `base.en`/`small.en` int8 in `/home/pi/robot-venv` | same |
+| Intent | local keyword/intent table (`come here`, `stop`, `follow`, `status`, `switch to jarvis`) | kagent `kube6-robot` Agent over LAN-only A2A/MCP, parsed into the same validated intent allow-list |
+| Speech out | `r2d2_say.py` (31 PyTalk-R2D2 phoneme WAVs, `aplay` ALSA card 0) | Piper TTS (`piper-tts==1.9.2` has an aarch64 wheel; `en_US-lessac-low.onnx`, 63 MB, 16 kHz) → WAV → `aplay` ALSA card 0; short 1–3 sentence replies |
+| Behavior status | R2-D2 chirps on acquire/lost/obstacle | spoken status ("Following you", "Obstacle ahead", "Stopping") |
+
+**LAN-only kagent wiring:**
+
+1. `kube6` hosts a small **MCP HTTP server bound to `wlan0` only**
+   (`192.168.0.66`, bearer-token protected, token in a `0600` file on kube6).
+   Tools are narrow and auditable: `get_status`, `get_detections`,
+   `get_obstacles`, `set_mode {follow|stop|patrol}`, `set_voice {r2d2|jarvis}`,
+   `speak`. **No raw motor-power tool** — the LLM can request a mode, never
+   close the motor control loop.
+2. Register that endpoint as a `RemoteMCPServer` in `cluster/kagent/` GitOps
+   (same pattern as `coach-tools`) and add a `kube6-robot` AgentTemplate +
+   Agent with its own long-lived Postgres session and a system prompt covering
+   persona, brevity, voice selection, and the robot's safety rules. Reuse the
+   existing `kagent-model` ModelConfig (`glm-5.3` via OpenCode Go); no new
+   model, secret, or ingress.
+3. For kube6 → agent calls, use the Traefik-gated A2A 1.0 `/a2a` route
+   (`kagent.devinflake.com`, `lan-vpn-only` + `basic-auth`) and wait for NTP
+   sync before any HTTPS request (see [Network and clock](#network-and-clock)).
+   kagent stays reachable only on LAN/VPN; never widen the controller's
+   ClusterIP Service or add an unauthenticated IngressRoute.
+
+**Safety and failure modes:** the real-time follow loop, Edge TPU detection,
+wake word, STT, and both TTS backends stay local on kube6. A local policy layer
+validates every agent-proposed intent against the allow-list and enforces the
+HC-SR04 hard stop, IR line halt, motor failsafe, and command timeouts. Give an
+immediate local chirp on wake so the pause feels intentional (expected latency
+~1–3 s STT + ~1–3 s kagent + ~0.5–1 s Piper). If the cluster, WAN, or NTP is
+unavailable, Jarvis mode falls back to the local intent table and R2-D2 voice —
+the robot stays fully standalone.
+
+**Hardware prerequisite:** a working USB mic (see above) plus a 3.5 mm speaker
+for ALSA playback.
+
 ## Roadmap
 
 | Phase | Work | Status |
 |---|---|---|
 | 0. Foundation | Fast-forward Freenove repo, commit motor-direction patch, install apt + Python 3.11 venv deps, verify CSI capture and chassis I/O | **Done** (`gpu_mem=128` required for camera) |
 | 1. Coral | Community `libedgetpu1-std`, `libusb` USB delegate, `gasket-dkms` (PCIe only), TPU detection test | **Done** (`bird 0.88` @ 95 ms) |
-| 2. Follow-me | EfficientDet-Lite0 person detector + proportional steering loop with HC-SR04 hard stop and motor failsafe | **Code done & verified with live camera/TPU/chassis**; physical drive test on wheels + HC-SR04 placement check remain |
-| 3. Voice | Port PyTalk-R2D2 to ALSA; add USB mic; `openWakeWord` + `faster-whisper` STT; speech → R2-D2 reply | **Output done**; STT blocked on USB capture hardware |
+| 2. Follow-me | EfficientDet-Lite0 person detector + proportional steering loop with HC-SR04 hard stop and motor failsafe | **Code done & verified with live camera/TPU/chassis**; motors enabled 2026-12-31 for elevated bench testing (wheels free-spinning); floor drive test + HC-SR04 placement check remain |
+| 3. Voice | Port PyTalk-R2D2 to ALSA; add USB mic; `openWakeWord` + `faster-whisper` STT; speech → R2-D2 reply | **Output done**; STT blocked on USB capture hardware (mic broken; replacement suggested above); R2-D2 ↔ Jarvis persona design saved above for 2026-01-01 |
 | 4. Personalize | Optional target re-ID and personality/behaviors; systemd unit (`systemd/kube6-follow-me.service` drafted) + watchdog + log rotation | Not started |
-| 5. kagent | LAN-only MCP bridge on kube6 + `kube6-robot` Agent in `cluster/kagent/`; optional A2A fallback | Not started |
+| 5. kagent | LAN-only MCP bridge on kube6 + `kube6-robot` Agent in `cluster/kagent/`; optional A2A fallback | **Design saved above** (R2-D2 ↔ Jarvis voice switch); implementation 2026-01-01 |
 
 ## Pending
 
-- **USB audio capture hardware:** the analog 3.5 mm mic with USB power-only
-  cable yields no capture device (`arecord -l` empty). Install
-  `requirements-speech.txt` once a USB sound card / USB mic is attached, then
-  wire `openWakeWord` + `faster-whisper` → intent → `r2d2_say.py`.
-- **Physical chassis check:** HC-SR04 currently reads ~1.7–2.3 cm, so the hard
-  stop interlock keeps motor duty at 0. Verify sensor wiring/placement and run a
-  forward-direction check before enabling sustained driving.
+- **USB audio capture hardware:** the analog 3.5 mm mic is broken (power-only
+  USB connector, never enumerates; `arecord -l` empty). Order the suggested
+  [SunFounder USB 2.0 Mini Microphone](https://www.amazon.com/dp/B01KLRBHGM)
+  (~$8, ASIN `B01KLRBHGM`), then install `requirements-speech.txt` once it
+  enumerates and wire `openWakeWord` + `faster-whisper` → intent →
+  `r2d2_say.py`. This is step 1 of the 2026-01-01 plan above.
+- **Physical chassis check (in progress):** the motors were enabled on the
+  Freenove on 2026-12-31 for bench testing with the **chassis elevated so the
+  wheels spin freely** — the robot cannot drive off the bench. HC-SR04 currently
+  reads ~1.7–2.3 cm (something is close in front of it on the bench), which
+  keeps the hard-stop interlock at 0 duty; for elevated bench testing only,
+  relax it with `--stop-distance-cm 0` so the wheels can spin while testing
+  steering and the motor direction patch (`2ad3cc1`). Keep the default 28 cm
+  interlock for any floor run, and re-verify HC-SR04 wiring/placement (and its
+  view of the bench surface) before the robot's wheels touch the ground.
+- **Elevated bench test plan (2026-01-01):** with the chassis still raised, run
+  `python -m kube6_r2d2.follow -v --stop-distance-cm 0` and verify (a) both
+  left and right wheel pairs spin *forward* for positive duty (motor patch),
+  (b) steering commands turn the correct way when a person is detected
+  off-center, and (c) motors stop on Ctrl-C (the `finally` failsafe).
 - **Power:** if USB resets appear under Coral + SSD + mic load, add a powered
   USB 3 hub.
 - **Motor patch stays local:** `2ad3cc1` lives only in kube6's clone of
