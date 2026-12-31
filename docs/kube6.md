@@ -25,7 +25,13 @@ the Freenove repo is fast-forwarded to upstream `a49db4b` with a committed motor
 direction patch, the OV5647 CSI camera captures frames through libcamera, and a
 new [`flakeman2/kube6-r2d2`](https://github.com/flakeman2/kube6-r2d2) repo holds
 the complete local follow-me + TPU + R2-D2 voice stack, verified end-to-end.
-Speech input still awaits a USB capture device. See [Roadmap](#roadmap) and
+Speech input is verified end-to-end and the always-on listener runs live
+("hey jarvis" → `faster-whisper` → intent → R2-D2 reply); the chassis bench
+test passed with battery cells in — all four motors drive **forward** under
+the normal path, steering tracks a person both ways, and the person-lost
+failsafe stops the motors. Remaining before floor runs: power isolation —
+motor load glitches the camera/Coral through the shared 5 V path, and the
+board's own 5 V regulator cannot carry the Pi. See [Roadmap](#roadmap) and
 [Pending](#pending).
 
 ## Bill of materials
@@ -51,10 +57,33 @@ block, and the stale `wtmp` stamp all match the original NVMe install. No SD
 card is present — `/boot/firmware` and `/` both live on the USB SSD, as on the
 cluster nodes.
 
-**Power caution:** the Coral declares 896 mA peak on USB 3, alongside a
-bus-powered SSD, CSI camera, and soon a USB mic. Pi 4 USB current is shared and
-limited; if the TPU drops out under load, add a powered USB 3 hub between the
-Pi and the Coral/SSD.
+**Power caution (observed, not just theoretical):** on 2026-12-31 the Pi took
+**three hard resets** (no shutdown sequence in the journal; journald's store
+corrupted; one reset truncated a `git pull` in flight and emptied 11 objects
+in kube6's `kube6-r2d2` clone — recovered by re-cloning). All three happened
+during the speech listener's **model-load disk bursts** (Coral 896 mA +
+bus-powered 2.5" SATA SSD + USB mic + full 4-core Whisper load), with a
+CanaKit 5.1 V/3.5 A brick and the fleet's 2.0 GHz `over_voltage=6` tuning.
+`max_usb_current=1` (above) raised the USB budget 1.2 A → 2 A and one full
+60 s live listener run then survived 8 exchanges — but a later offline test
+still browned out, so the budget remains marginal. **A powered USB 3 hub for
+the SSD (and Coral) is the real fix and is on order.** Mitigations in place
+until then: the listener runs as a systemd service so models load once and
+stay resident (no repeated cold bursts), and every `git pull` on kube6 is
+followed by `sync`.
+
+**With chassis battery power (2026-12-31 evening):** two more findings. In
+the parallel configuration (brick + the board's 5 V regulator both feeding the
+Pi through USB-C and the 40-pin header), motor load injected transients into
+the shared 5 V path — two Coral USB resets in dmesg at the exact moment the
+wheels spun, and the camera frame pipe died ~5 s into motor operation
+(steering and failsafes kept working). On battery power alone (brick
+unplugged — the kit's intended untethered configuration), the kernel logged
+**`Undervoltage detected!`** within seconds and the Pi rebooted: the board's
+5 V regulator cannot sustain the Pi with the SSD + Coral + mic + Wi-Fi load.
+So the untethered robot needs a dedicated 5 V ≥ 3 A buck from the 2S pack to
+the Pi's USB-C (and ideally lighter storage than the 2.5" SATA SSD); see
+[Pending](#pending) for the full isolation plan.
 
 ## Boot tuning
 
@@ -66,6 +95,9 @@ Added to `/boot/firmware/config.txt` under the trailing `[all]` section:
 over_voltage=6
 arm_freq=2000
 gpu_mem=128
+# 2026-12-31: total USB-A budget 1.2A -> 2A (CanaKit 5.1V/3.5A PSU). The
+# bus-powered SATA SSD + Coral + USB mic browned out the Pi under full CPU load.
+max_usb_current=1
 ```
 
 The fleet's `dtoverlay=disable-wifi` / `disable-bt` lines are deliberately
@@ -258,36 +290,36 @@ avoiding any cross-interpreter driver bridge.
   `PaErrorCode -9999` on headless Ubuntu without PulseAudio, so it is optional
   (`--backend sounddevice`). `follow.py` already chirps on person acquire/lost
   events; mapping recognized text to R2-D2 speech is the next step.
-- **Input (blocked on hardware):** the user's 3.5 mm analog mic appears broken —
-  its USB connector is power-only, and it never enumerates as an audio capture
-  device. Pi 4's 3.5 mm jack is output-only, so `arecord -l` is empty.
-  **Suggested replacement (chosen 2026-12-31):** [DUNGZDUZ Mini USB
-  Microphone](https://www.amazon.com/dp/B0CNVZ27YH) (ASIN `B0CNVZ27YH`, ~$9.99,
-  4.4★ with 1.1K ratings, flash-drive sized: 48 × 18 × 8 mm, USB-A,
-  driver-free, Amazon's Choice, #10 in Computer Microphones). Its 6×10 mm
-  high-sensitivity condenser capsule runs through a multi-level gain amplifier
-  and ADC, with claimed clear pickup at ~3 m / 10 ft — exactly the follow-me
-  distance budget, and it fixes the main weakness of the cheaper SunFounder /
-  Adafruit mini-mic class (reviews of those consistently report very quiet
-  input). It is listed for Linux and Raspberry Pi, and buyer reports confirm
-  it working on a Pi 4 with Ubuntu (mic on USB, speaker on the 3.5 mm jack —
-  the same split kube6 uses) and even mounted inside a Pi enclosure ~6 ft from
-  the speaker. Budget alternative: [SunFounder USB 2.0 Mini
-  Microphone](https://www.amazon.com/dp/B01KLRBHGM) (ASIN `B01KLRBHGM`, ~$7.99,
-  4.1★, 22 × 19 × 7 mm) — the same hardware as Adafruit's [Mini USB
-  Mic](https://www.amazon.com/dp/B071YMZQP1), with the low-gain caveat.
-  **Robot-specific cautions for either mic:** cheap USB-audio capture on a Pi
-  can pick up a ~1 kHz whine that grows with peripherals sharing the USB bus
-  (kube6 already runs the Coral TPU and the SATA SSD on it), so keep `alsamixer`
-  capture gain moderate and add software high-pass/VAD; mount the mic away from
-  the motors and pan/tilt servo, since an omnidirectional high-sensitivity
-  capsule will happily hear chassis noise. Verify with `lsusb`, `arecord -l`,
-  and a short `arecord` test clip before tuning `openWakeWord` thresholds.
-  With a working USB capture device, use `openWakeWord` for a wake phrase and
-  `faster-whisper` (`base.en`/`small.en`, int8) for STT — the same stack
-  `hey-jarvis` already uses on this desktop, and the modern replacement for
-  archived DeepSpeech. `requirements-speech.txt` pins them for when a capture
-  device is present.
+- **Input (working, verified 2026-12-31):** the original 3.5 mm analog mic was
+  broken (power-only USB connector, never enumerated; Pi 4's 3.5 mm jack is
+  output-only). Replaced with the [DUNGZDUZ Mini USB
+  Microphone](https://www.amazon.com/dp/B0CNVZ27YH) (ASIN `B0CNVZ27YH`, ~$9.99),
+  which enumerates as card 3 `USB PnP Sound Device` (TI **PCM2902** codec,
+  `08bb:2902`, plugged into a Pi USB-A port). Verified end-to-end on the robot:
+  - Capture: `arecord -D plughw:3,0 -f S16_LE -r 16000 -c 1`, `Mic` control at
+    **50 %** gain. Speech from a few feet away lands at ~−12 to −26 dBFS bursts
+    over a ~−44 dBFS floor, zero clipped samples (peak −0.7 dBFS — 50 % is the
+    ceiling; drop toward 40 % if loud speech ever clips). The noise floor shows
+    energy around ~200 Hz and **no 1 kHz USB whine** despite the Coral TPU and
+    SATA SSD sharing the bus. The chip also exposes an `Auto Gain Control`
+    mixer control (left on; revisit if the floor pumps).
+  - Wake word: `openwakeword` `hey_jarvis` scores **0.995** on a spoken
+    "Hey Jarvis" and **0.001** on the passive noise-floor clip — clean
+    detection, no false positives. Packaging note: the 0.6.0 wheel ships **no
+    models**; run `openwakeword.utils.download_models(model_names=["hey_jarvis_v0.1"])`
+    (GitHub release assets, ~6 s) and construct
+    `Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")` — the
+    default `Model()` tries missing `.tflite` files because `tflite-runtime`
+    (needed for the Coral detector) is importable, and
+    `openwakeword`'s `.tflite` assets are not in the wheel.
+  - STT: `faster-whisper` `base.en` int8 (CPU) transcribes a 6 s / 16 kHz clip
+    in **5.4 s** with the phrase recognized correctly. Model loads in ~16 s
+    (first run downloads from Hugging Face). Plan to pass `vad_filter=True` in
+    the listener to skip the silent stretches and cut latency.
+  - `requirements-speech.txt` is now installed in `/home/pi/robot-venv`
+    (`faster-whisper==1.2.1`, `openwakeword==0.6.0`, pulling `ctranslate2`,
+    `onnxruntime`, `scipy`, `tokenizers` — all with aarch64 wheels; `numpy`
+    stays 1.26.4).
 - Python packages live in `/home/pi/robot-venv` (`uv`, Python 3.11.18) for the
   robot/TPU code and system apt packages for camera/GPIO/ALSA; do not rely on
   `Code/setup.py`'s `sudo pip3`.
@@ -387,35 +419,72 @@ for ALSA playback.
 |---|---|---|
 | 0. Foundation | Fast-forward Freenove repo, commit motor-direction patch, install apt + Python 3.11 venv deps, verify CSI capture and chassis I/O | **Done** (`gpu_mem=128` required for camera) |
 | 1. Coral | Community `libedgetpu1-std`, `libusb` USB delegate, `gasket-dkms` (PCIe only), TPU detection test | **Done** (`bird 0.88` @ 95 ms) |
-| 2. Follow-me | EfficientDet-Lite0 person detector + proportional steering loop with HC-SR04 hard stop and motor failsafe | **Code done & verified with live camera/TPU/chassis**; motors enabled 2026-12-31 for elevated bench testing (wheels free-spinning); floor drive test + HC-SR04 placement check remain |
-| 3. Voice | Port PyTalk-R2D2 to ALSA; add USB mic; `openWakeWord` + `faster-whisper` STT; speech → R2-D2 reply | **Output done**; STT blocked on USB capture hardware (mic broken; replacement suggested above); R2-D2 ↔ Jarvis persona design saved above for 2026-01-01 |
+| 2. Follow-me | EfficientDet-Lite0 person detector + proportional steering loop with HC-SR04 hard stop and motor failsafe | **Bench-verified 2026-12-31 with cells in (rail 8.04 V, 7.95–8.01 V under 4-motor load)**: all four motors alive (two intermittent motor plugs reseated), positive duty spins all four wheels **forward** (patch `2ad3cc1` verified), live follow loop steers correctly both directions toward an off-center person, person-lost failsafe stops the motors, R2-D2 beeps on acquire/lost. Remaining before floor runs: power isolation (below) — under motor load the camera pipe died and the Coral logged USB resets |
+| 3. Voice | Port PyTalk-R2D2 to ALSA; add USB mic; `openWakeWord` + `faster-whisper` STT; speech → R2-D2 reply | **Done through the listener**: `kube6_r2d2/listener.py` verified **live** on 2026-12-31 — 8 wake exchanges in 60 s (`hey_jarvis` scores 0.61–0.999), Whisper transcribed free-form speech, intents matched, R2-D2 chirps replied; reader-thread build passes the offline regression. Wake word stays `hey_jarvis` (custom `hey R2D2` training recipe parked in `kube6-r2d2/training/wakeword/`). Remaining: R2-D2 ↔ Jarvis persona switch (Piper) |
 | 4. Personalize | Optional target re-ID and personality/behaviors; systemd unit (`systemd/kube6-follow-me.service` drafted) + watchdog + log rotation | Not started |
 | 5. kagent | LAN-only MCP bridge on kube6 + `kube6-robot` Agent in `cluster/kagent/`; optional A2A fallback | **Design saved above** (R2-D2 ↔ Jarvis voice switch); implementation 2026-01-01 |
 
 ## Pending
 
-- **USB audio capture hardware:** the analog 3.5 mm mic is broken (power-only
-  USB connector, never enumerates; `arecord -l` empty). Order the chosen
-  [DUNGZDUZ Mini USB Microphone](https://www.amazon.com/dp/B0CNVZ27YH)
-  (~$10, ASIN `B0CNVZ27YH`), then install `requirements-speech.txt` once it
-  enumerates and wire `openWakeWord` + `faster-whisper` → intent →
-  `r2d2_say.py`. This is step 1 of the 2026-01-01 plan above.
-- **Physical chassis check (in progress):** the motors were enabled on the
-  Freenove on 2026-12-31 for bench testing with the **chassis elevated so the
-  wheels spin freely** — the robot cannot drive off the bench. HC-SR04 currently
-  reads ~1.7–2.3 cm (something is close in front of it on the bench), which
-  keeps the hard-stop interlock at 0 duty; for elevated bench testing only,
-  relax it with `--stop-distance-cm 0` so the wheels can spin while testing
-  steering and the motor direction patch (`2ad3cc1`). Keep the default 28 cm
-  interlock for any floor run, and re-verify HC-SR04 wiring/placement (and its
-  view of the bench surface) before the robot's wheels touch the ground.
-- **Elevated bench test plan (2026-01-01):** with the chassis still raised, run
-  `python -m kube6_r2d2.follow -v --stop-distance-cm 0` and verify (a) both
-  left and right wheel pairs spin *forward* for positive duty (motor patch),
-  (b) steering commands turn the correct way when a person is detected
-  off-center, and (c) motors stop on Ctrl-C (the `finally` failsafe).
-- **Power:** if USB resets appear under Coral + SSD + mic load, add a powered
-  USB 3 hub.
+- **Power isolation before floor runs (top bench priority):** with cells in
+  (2 × 18650 charged to 4.15 V; rail 8.04 V idle, 7.95–8.01 V under four-motor
+  load — the pack is healthy), three supply configurations were measured on
+  2026-12-31:
+  1. **USB-C brick alone** (CanaKit 5.1 V / 3.5 A): marginal — three brownouts
+     during disk-burst peaks.
+  2. **Brick + board 5 V in parallel** (the default once the chassis switch is
+     on): mostly stable, but under motor load the shared 5 V path carried
+     transients into the Pi — dmesg logged two Coral SuperSpeed resets at the
+     exact moment the wheels spun, and the `rpicam-vid` frame pipe died ~5 s
+     into motor operation (no kernel CSI errors; the steering/failsafe logic
+     kept working and the run ended cleanly).
+  3. **Board regulator alone** (brick unplugged — the kit's intended
+     untethered configuration): **hard undervoltage** — kernel
+     `Undervoltage detected!` within seconds and a reboot. The board's 5 V
+     regulator cannot sustain the Pi with the SATA SSD + Coral + mic + Wi-Fi.
+
+  Next steps, in order: insulate the **5 V pins (2 and 4)** on the Pi's 40-pin
+  header so the board cannot backfeed the Pi (bench Pi stays on the brick,
+  board runs motors/sensors from the battery — one supply each), then rerun
+  the follow loop and confirm the camera and Coral survive motor load. Order
+  the **powered USB 3 hub** for the SSD/Coral (bench). For **untethered**
+  operation the Pi needs its own solid source: a 5 V ≥ 3 A buck converter from
+  the 2S pack to the Pi's USB-C (bypassing the board's weak regulator), and
+  seriously consider dropping the bus-powered 2.5" SATA SSD (~1 A) for an SD
+  or USB-stick boot on the robot profile. Optionally add 0.1 µF ceramics
+  across each motor's terminals for brush noise.
+- **Physical chassis check (bench-verified 2026-12-31):** cells installed,
+  rail verified, and with the chassis elevated: all four motors alive after
+  reseating two intermittent motor plugs (right-rear, then left-rear — same
+  loose-plug class); the 4-motor sweep and combined pulses run clean; positive
+  duty spins all four wheels **forward** (motor patch `2ad3cc1` verified);
+  the live follow loop (`follow -v --stop-distance-cm 0`) steered correctly
+  toward an off-center person in both directions, stopped the motors on
+  person-lost (grace → lost → 0 duty), and beeped R2-D2 on acquire/lost.
+  HC-SR04 now reads real distances (~1.2 m with a person in front — the
+  earlier ~1.9 cm bench reading was an artifact of the unpowered board).
+  Before floor runs: restore the default 28 cm interlock, and re-verify
+  HC-SR04 mounting with the robot upright.
+- **Speech listener (done 2026-12-31):** `kube6_r2d2/listener.py` ties the
+  verified pieces together and ran live: `hey jarvis` wake → energy-gated
+  utterance capture → `faster-whisper` (`base.en` int8, `vad_filter`) → local
+  intent table (`follow`, `stop`, `status`, voice-switch stubs) → R2-D2 reply
+  via `r2d2_say`. A daemon reader thread keeps frames flowing during
+  transcription (the first build dropped audio mid-exchange), the backlog is
+  flushed after each reply so the robot's own chirps can't re-trigger it, and
+  the capture card is auto-detected at startup (`--device auto`) because the
+  mic's ALSA card number shifts between boots (3 → 1 after a reboot). Mic gain
+  is 50 %, persisted with `sudo alsactl store` (it reset to 0 % after a
+  reboot). `HF_HUB_OFFLINE=1` keeps model loads off the network. A
+  `systemd/kube6-listener.service` unit is in the repo but left **disabled**
+  until the power situation is fixed — enable with
+  `sudo cp systemd/kube6-listener.service /etc/systemd/system/ && sudo systemctl enable --now kube6-listener`.
+  Remaining voice work: the R2-D2 ↔ Jarvis persona switch (Piper TTS) and the
+  LAN-only kagent MCP/A2A bridge per the plan above.
+- **Powered USB 3 hub (order it):** the brownout saga above shows
+  `max_usb_current=1` was necessary but not sufficient; get the SSD (and
+  Coral) off the Pi's 5 V rail. Until it arrives, avoid repeated
+  model-load/cold-cache bursts on kube6 and `sync` after every `git pull`.
 - **Motor patch stays local:** `2ad3cc1` lives only in kube6's clone of
   upstream (saved at `/home/pi/motor-direction.patch`); it is deliberately not
   pushed to upstream or to the archived `flakeman2` fork.
